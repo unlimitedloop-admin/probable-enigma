@@ -12,6 +12,7 @@
 #include <fstream>
 #include <map>
 #include <numbers>
+#include <numeric>
 #include <regex>
 #include <stdexcept>
 #include <string>
@@ -40,6 +41,7 @@ namespace mm2hack::apps::systems::audio::nes
     struct Envelope {
         std::vector<int> values;
         int loop = -1;
+        int release = -1;
         bool relative = false;
     };
 
@@ -56,12 +58,17 @@ namespace mm2hack::apps::systems::audio::nes
 
     struct Song {
         int slots = 0;
-        int slotFrames = 0;
+        std::vector<int> slotFrames;
         int loop = 0;
         std::map<std::string, std::map<std::string, Envelope>> instruments;
         std::array<Channel, channelNames.size()> channels;
         std::map<std::string, std::vector<std::uint8_t>> dpcmSamples;
         std::map<std::string, std::map<std::string, DpcmMapping>> dpcmMappings;
+
+        int frames(int firstSlot = 0) const
+        {
+            return std::accumulate(slotFrames.begin() + firstSlot, slotFrames.end(), 0);
+        }
     };
 
     inline std::vector<std::uint8_t> decodeDpcm(std::string_view hex)
@@ -131,9 +138,13 @@ namespace mm2hack::apps::systems::audio::nes
                     startValue = comma + 1;
                 } while (true);
                 envelope.loop = number(fields, "Loop", -1);
+                envelope.release = number(fields, "Release", -1);
                 envelope.relative = fields.contains("Relative") && fields.at("Relative") == "True";
                 if (envelope.loop < -1 || envelope.loop >= static_cast<int>(envelope.values.size()))
                     throw std::runtime_error("Invalid envelope loop");
+                if (envelope.release != -1 && (envelope.loop < 0 || envelope.release <= envelope.loop ||
+                    envelope.release >= static_cast<int>(envelope.values.size())))
+                    throw std::runtime_error("Invalid envelope release");
                 song.instruments.at(instrument).emplace(fields.at("Type"), std::move(envelope));
             } else if (tag == "Song") {
                 if (song.slots != 0)
@@ -149,11 +160,17 @@ namespace mm2hack::apps::systems::audio::nes
                     noteLength <= 0 || noteLength > 60 || patternLength <= 0 || patternLength > 256 ||
                     number(fields, "Groove") != noteLength)
                     throw std::runtime_error("Expected a looped song with a constant groove");
-                song.slotFrames = noteLength * patternLength;
+                song.slotFrames.assign(song.slots, noteLength * patternLength);
             } else if (song.slots == 0) {
                 continue;
             } else if (tag == "PatternCustomSettings") {
-                throw std::runtime_error("Custom pattern settings are outside this PoC");
+                const int slot = number(fields, "Time", -1);
+                const int length = number(fields, "Length");
+                const int noteLength = number(fields, "NoteLength");
+                if (slot < 0 || slot >= song.slots || length <= 0 || length > 256 ||
+                    noteLength <= 0 || noteLength > 60 || number(fields, "Groove") != noteLength)
+                    throw std::runtime_error("Expected a valid custom pattern with constant groove");
+                song.slotFrames[slot] = length * noteLength;
             } else if (tag == "Channel") {
                 channel = nullptr;
                 for (std::size_t i = 0; i < channelNames.size(); ++i) {
@@ -189,6 +206,12 @@ namespace mm2hack::apps::systems::audio::nes
         int sum = 0;
         bool finished = false;
 
+        void release()
+        {
+            if (envelope && envelope->release >= 0)
+                index = envelope->release;
+        }
+
         int next(int fallback)
         {
             if (!envelope)
@@ -198,9 +221,11 @@ namespace mm2hack::apps::systems::audio::nes
             const int value = envelope->values[index];
             if (envelope->relative)
                 sum += value;
-            if (index + 1 < static_cast<int>(envelope->values.size()))
+            if (index + 1 == envelope->release)
+                index = envelope->loop;
+            else if (index + 1 < static_cast<int>(envelope->values.size()))
                 ++index;
-            else if (envelope->loop >= 0)
+            else if (envelope->loop >= 0 && envelope->release < 0)
                 index = envelope->loop;
             else if (envelope->relative)
                 finished = true;
@@ -215,6 +240,12 @@ namespace mm2hack::apps::systems::audio::nes
         bool attack = false;
     };
 
+    inline int noteTimer(int pitch)
+    {
+        const double frequency = 440 * std::exp2((pitch - 69) / 12.0);
+        return static_cast<int>(std::lround(cpuClock / (16 * frequency) - 1));
+    }
+
     struct ToneSequencer {
         std::map<std::string, EnvelopeCursor> envelopes;
         std::string instrument;
@@ -226,26 +257,60 @@ namespace mm2hack::apps::systems::audio::nes
         int vibratoSpeed = 0;
         int vibratoDepth = 0;
         int vibratoPhase = 0;
+        bool pitchSuppressed = false;
+        std::int64_t releaseAt = -1;
+        int slideOffset = 0;
+        int slideStep = 0;
         bool attack = false;
 
-        void apply(const Song& song, const Fields& event, std::int64_t frame)
+        void apply(const Song& song, const Fields& event, std::int64_t frame, ApuVoice voice)
         {
             volume = number(event, "Volume", volume);
             duty = number(event, "DutyCycle", duty);
             finePitch = number(event, "FinePitch", finePitch);
-            vibratoSpeed = number(event, "VibratoSpeed", vibratoSpeed);
-            vibratoDepth = number(event, "VibratoDepth", vibratoDepth);
+            if (event.contains("VibratoSpeed") || event.contains("VibratoDepth"))
+            {
+                vibratoSpeed = number(event, "VibratoSpeed", vibratoSpeed);
+                vibratoDepth = number(event, "VibratoDepth", vibratoDepth);
+                if (vibratoSpeed < 0 || vibratoSpeed > 12 || vibratoDepth < 0 || vibratoDepth > 15)
+                    throw std::runtime_error("Invalid vibrato");
+                vibratoPhase = 0;
+                pitchSuppressed = true;
+            }
             if (!event.contains("Value"))
                 return;
             if (event.at("Value") == "Stop") {
                 until = frame;
+                releaseAt = -1;
+                return;
+            }
+            if (event.at("Value") == "Release")
+            {
+                releaseAt = frame;
                 return;
             }
             attack = frame > until || !event.contains("Attack") || event.at("Attack") != "False";
             note = semitone(event.at("Value"));
-            until = frame + number(event, "Duration", 1);
+            const int duration = number(event, "Duration", 1);
+            const int release = number(event, "Release");
+            until = frame + duration;
+            releaseAt = release > 0 && release < duration ? frame + release : -1;
+            slideOffset = slideStep = 0;
+            if (const auto target = event.find("SlideTarget"); target != event.end())
+            {
+                const int targetNote = semitone(target->second);
+                slideOffset = voice == ApuVoice::Noise ? (note - targetNote) * 16 :
+                    (noteTimer(note) - noteTimer(targetNote)) * 2;
+                const auto magnitude = std::abs(slideOffset);
+                const int step = magnitude == 0 ? 0 :
+                    std::min(127, 1 + (magnitude - 1) / std::max(1, duration));
+                slideStep = slideOffset < 0 ? step : -step;
+                note = targetNote;
+            }
             const auto& nextInstrument = event.at("Instrument");
             if (attack || instrument != nextInstrument) {
+                vibratoPhase = 0;
+                pitchSuppressed = vibratoDepth != 0;
                 envelopes.clear();
                 instrument = nextInstrument;
                 for (const auto& [type, envelope] : song.instruments.at(instrument))
@@ -259,22 +324,33 @@ namespace mm2hack::apps::systems::audio::nes
             result.attack = std::exchange(attack, false);
             if (frame >= until)
                 return result;
+            if (frame == releaseAt)
+                envelopes["Volume"].release();
+            if (slideStep != 0)
+                slideOffset = slideStep < 0 ? std::max(0, slideOffset + slideStep) :
+                    std::min(0, slideOffset + slideStep);
             const int pitch = note + envelopes["Arpeggio"].next(0);
-            const double frequency = 440 * std::exp2((pitch - 69) / 12.0);
-            // Approximate tracker vibrato until the frame trace is calibrated against FamiStudio.
-            const int vibrato = static_cast<int>(std::lround(vibratoDepth *
-                std::sin(2 * std::numbers::pi * vibratoPhase / 64)));
-            vibratoPhase = (vibratoPhase + vibratoSpeed) % 64;
+            int pitchEnvelope = 0;
+            if (vibratoSpeed != 0 && vibratoDepth != 0)
+            {
+                constexpr std::array periods{0, 64, 32, 21, 16, 13, 11, 9, 8, 7, 6, 5, 4};
+                constexpr std::array amplitudes{0, 1, 2, 3, 4, 6, 9, 11, 13, 16, 21, 29, 43, 63, 95, 127};
+                const int period = periods[vibratoSpeed];
+                pitchEnvelope = static_cast<int>(std::round(-std::sin(2 * std::numbers::pi * vibratoPhase / period) *
+                    amplitudes[vibratoDepth]));
+                vibratoPhase = (vibratoPhase + 1) % period;
+            }
+            else if (!pitchSuppressed)
+                pitchEnvelope = envelopes["Pitch"].next(0);
             if (voice == ApuVoice::Noise)
             {
                 // TXT C0 is FamiStudio note 1, 23 below our semitone numbering.
-                result.timer = 15 - ((pitch - 23) & 15);
+                result.timer = 15 - ((pitch - 23 + (slideOffset >> 4)) & 15);
             }
             else
             {
                 // FamiStudio uses the pulse period table for triangle, which plays an octave lower.
-                result.timer = static_cast<int>(std::lround(cpuClock / (16 * frequency) - 1)) +
-                    envelopes["Pitch"].next(0) + finePitch + vibrato;
+                result.timer = noteTimer(pitch) + pitchEnvelope + finePitch + (slideOffset >> 1);
             }
             const int envelopeVolume = std::clamp(envelopes["Volume"].next(15), 0, 15);
             const int channelVolume = std::clamp(volume, 0, 15);
@@ -304,14 +380,14 @@ namespace mm2hack::apps::systems::audio::nes
                 for (const auto& event : channel.patterns.at(name))
                 {
                     const int row = number(event, "Time", -1);
-                    if (row < 0 || row >= song.slotFrames)
+                    if (row < 0 || row >= song.slotFrames[slot])
                         throw std::runtime_error("Invalid APU event time");
                     if (_voice == ApuVoice::Dpcm)
                         applyDpcm(event, 0);
                     else
                     {
                         ToneSequencer validator;
-                        validator.apply(song, event, 0);
+                        validator.apply(song, event, 0, _voice);
                     }
                     events.emplace(row, &event);
                 }
@@ -334,14 +410,14 @@ namespace mm2hack::apps::systems::audio::nes
             else
             {
                 for (auto it = begin; it != end; ++it)
-                    _sequencer.apply(_song, *it->second, _frame);
+                    _sequencer.apply(_song, *it->second, _frame, _voice);
                 _state = _sequencer.tick(_frame, _voice);
             }
             if (_state.attack)
                 _oscillator.resetPhase();
             _samplesLeft = static_cast<int>(sampleAt(_frame + 1) - sampleAt(_frame));
             ++_frame;
-            if (++_row == _song.slotFrames)
+            if (++_row == _song.slotFrames[_slot])
             {
                 _row = 0;
                 if (++_slot == _song.slots)

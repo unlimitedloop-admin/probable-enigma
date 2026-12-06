@@ -8,6 +8,9 @@
 //==============================================================================
 #pragma once
 
+#include <string>
+#include <utility>
+
 #include "apps/systems/audio/NesApuOscillators.h"
 #include "test/driver/ITestDriver.h"
 
@@ -18,6 +21,8 @@ namespace mm2hack::apps::scenes
     public:
         enum class Mode { SampleAudio, NesPulse, FamiStudioSong };
         explicit SoundTest(Mode mode = Mode::SampleAudio) : _mode(mode) {}
+        SoundTest(std::wstring songId, std::wstring songTitle)
+            : _mode(Mode::FamiStudioSong), _songId(std::move(songId)), _songTitle(std::move(songTitle)) {}
 
         bool Initialize() override;
         void Update() override;
@@ -31,6 +36,8 @@ namespace mm2hack::apps::scenes
         void StopPulse();
 
         const Mode _mode;
+        const std::wstring _songId;
+        const std::wstring _songTitle;
         bool _isPlayThisTrack = false;
         int _pulsePlayer = -1;
         bool _pulseFailed = false;

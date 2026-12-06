@@ -36,7 +36,7 @@ void writeWaveHeader(std::ostream& wav, std::int64_t samples)
 
 void render(const Song& song, ApuVoice voice, const std::filesystem::path& folder)
 {
-    const auto frames = (2 * song.slots - song.loop) * song.slotFrames;
+    const auto frames = song.frames() + song.frames(song.loop);
     const auto name = std::string(channelNames[ToIndex(voice)]);
     std::ofstream wav(folder / (name + ".wav"), std::ios::binary);
     std::ofstream trace(folder / (name + ".csv"));
@@ -71,7 +71,7 @@ void render(const Song& song, ApuVoice voice, const std::filesystem::path& folde
 
 void renderMix(const Song& song, const std::filesystem::path& folder)
 {
-    const auto samples = sampleAt((2 * song.slots - song.loop) * song.slotFrames);
+    const auto samples = sampleAt(song.frames() + song.frames(song.loop));
     std::ofstream wav(folder / "Mix.wav", std::ios::binary);
     if (!wav) throw std::runtime_error("Cannot open mix WAV output");
     writeWaveHeader(wav, samples);

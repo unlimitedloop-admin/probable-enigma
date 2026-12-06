@@ -18,7 +18,6 @@ namespace mm2hack::apps::scenes
         constexpr int pulseTimer = static_cast<int>(nes::cpuClock / (16 * 440) - 0.5);
         constexpr int pulseVolume = 10;
         constexpr int pulseDuty = 1; // 25%
-        const std::wstring songId = L"walk_the_invisible";
     }
 
     bool SoundTest::Initialize()
@@ -35,7 +34,7 @@ namespace mm2hack::apps::scenes
             return false;
         if (_mode == Mode::FamiStudioSong)
         {
-            audio.PlayBgm(songId);
+            audio.PlayBgm(_songId);
             _isPlayThisTrack = true;
         }
         return true;
@@ -75,7 +74,7 @@ namespace mm2hack::apps::scenes
                 }
                 else
                 {
-                    audio.PlayBgm(songId);
+                    audio.PlayBgm(_songId);
                     _isPlayThisTrack = true;
                 }
             }
@@ -125,9 +124,9 @@ namespace mm2hack::apps::scenes
         {
             const auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
             const auto white = DxLib::GetColor(255, 255, 255);
-            const auto* status = audio.IsFamiStudioBgmActive() ? L"NES APU: playing (5 voices)" :
+            const auto* status = audio.IsFamiStudioBgmActive() ? L"NES APU: playing" :
                 _isPlayThisTrack ? L"Playback failed" : L"Stopped";
-            DxLib::DrawString(20, 36, L"walk the invisible (FamiStudio TXT)", white);
+            DxLib::DrawString(20, 36, _songTitle.c_str(), white);
             DxLib::DrawString(20, 56, status, white);
             DxLib::DrawString(20, 76, L"X (keyboard default: L): Toggle BGM", white);
             return;

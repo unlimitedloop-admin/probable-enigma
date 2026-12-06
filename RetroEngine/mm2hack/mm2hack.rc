@@ -166,6 +166,7 @@ BEGIN
             MENUITEM "オーディオテスト",                    ID_SCRIPT_003
             MENUITEM "NES Pulse 1 Test",                 ID_SCRIPT_NES_PULSE
             MENUITEM "FamiStudio Song Test",              ID_SCRIPT_FAMISTUDIO
+            MENUITEM "FamiStudio Test - Wily Stage 1",    ID_SCRIPT_FAMISTUDIO_WILY
             MENUITEM "スプライトスクロールサンプル",              ID_SCRIPT_004
             MENUITEM "疑似リサージュテスト",                  ID_SCRIPT_005
         END

@@ -8,6 +8,8 @@
 
 **Debug → Script → FamiStudio Song Test** を選ぶと、`AudioManager::PlayBgm(L"walk_the_invisible")` がテスト用の `assets/_exams/audio/json/audio_config.json` に登録されたTXTを読み、Square1・Square2・Triangle・Noise・DPCMを同期再生する。停止後に再開すると曲頭から始まり、曲末では全声がTXTの `LoopPoint` に戻る。
 
+**Debug → Script → FamiStudio Test - Wily Stage 1** では、`assets/sounds/BGMs/R3_dr_wily_stage_1.txt` を使って矩形波2声・三角波・ノイズを再生する。末尾のパターンは `PatternCustomSettings` に従って104フレーム再生し、その後2番目のパターン枠へ戻る。
+
 矩形波2声と、三角波・ノイズ・DPCMの3声にそれぞれNES DACの非線形特性を適用し、1本のPCMに変換する。DPCMはTXTに埋め込まれたサンプルの16進データとキー割り当てを使う。 [NESdevのミキサー仕様](https://www.nesdev.org/wiki/APU_Mixer)
 
 両テストは 48 kHz / 16-bit / モノラルのPCMを生成し、DxLibのSoftSoundPlayerに再生中も補充する。楽曲テストではオフラインPoCと同じパーサー、演奏処理、発振器を使用する。APU BGMのセーブ復元とSEの排他制御は今後の実装範囲。
@@ -48,4 +50,6 @@ CSVでは、演奏フレーム3,520で枠21から枠2に戻る。各フレーム
 
 固定グルーヴのNTSC曲を対象とする。矩形波は NES のタイマーと8ステップのデューティ列を使い、フレーム単位で音符、音量・ピッチエンベロープ、FinePitch、デューティ指定を反映する。 [NESdev の矩形波仕様](https://www.nesdev.org/wiki/APU_Pulse)
 
-ビブラート、位相、フィルターとサンプリングは近似。DPCMは埋め込みサンプルと今回の楽曲で使うマッピングに対応し、アタック時の初期DAC値は64とする。エフェクトの進み方やループ境界の波形は引き続き参照WAVとの照合が必要。
+ビブラートはFamiStudio 4.5.3の速度・深さテーブルに従う。FamiStudioテンポでは、音量エンベロープのリリースと音符の長さに基づくスライドも再現する。検証用TXTは `assets/_exams/audio/nes_apu_vibrato.txt` と `assets/_exams/audio/nes_apu_effects.txt`。 [FamiStudioのビブラート実装](https://github.com/BleuBleu/FamiStudio/blob/4.5.3/FamiStudio/Source/Project/Envelope.cs)
+
+位相、フィルターとサンプリングは近似。DPCMは埋め込みサンプルと今回の楽曲で使うマッピングに対応し、アタック時の初期DAC値は64とする。

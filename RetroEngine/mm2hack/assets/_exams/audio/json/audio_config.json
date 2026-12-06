@@ -1,5 +1,10 @@
 {
     "bgm": {
+        "r3_dr_wily_stage_1": {
+            "source": "famistudio_txt",
+            "file": "assets/sounds/BGMs/R3_dr_wily_stage_1.txt",
+            "song": "Rockman 3 - Dr. Wily Stage 1"
+        },
         "walk_the_invisible": {
             "source": "famistudio_txt",
             "file": "assets/sounds/BGMs/walk_the_invisible_beta1.txt",
