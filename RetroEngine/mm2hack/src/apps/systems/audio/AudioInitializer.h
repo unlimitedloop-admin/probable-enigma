@@ -13,6 +13,7 @@
 namespace mm2hack::apps::systems::audio
 {
     class BgmManager;
+    class AudioConfigLoader;
     class SeManager;
 
     // AudioInitializer is responsible for initializing audio systems
@@ -20,7 +21,7 @@ namespace mm2hack::apps::systems::audio
     {
     public:
         static bool InitializeAudio(
-            const std::wstring& configPath,
+            const AudioConfigLoader& loader,
             BgmManager& bgmManager,
             SeManager& seManager);
 

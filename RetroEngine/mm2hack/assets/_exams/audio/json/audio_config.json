@@ -1,5 +1,10 @@
 {
     "bgm": {
+        "walk_the_invisible": {
+            "source": "famistudio_txt",
+            "file": "assets/sounds/BGMs/walk_the_invisible_beta1.txt",
+            "song": "Rockman 7 - walk the invisible (Work in progress)"
+        },
         "sample1": {
             "channels": [
                 {

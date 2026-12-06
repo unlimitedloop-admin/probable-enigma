@@ -2,19 +2,65 @@
 
 #include "AudioManager.h"
 
+#include <array>
+#include <exception>
 #include <string_view>
 
 #include "ApuVoice.h"
 #include "AudioInitializer.h"
 #include "BgmTransportState.h"
 #include "ChannelManager.h"
+#include "FamiStudioPulseTrack.h"
 #include "config/SoundConfig.h"
 #include "SeTransportState.h"
 #include "SoundChannel.h"
 #include "utils/output_debug.h"
+#include "utils/string_converter.h"
 
 namespace mm2hack::apps::systems::audio
 {
+    struct AudioManager::FamiStudioPlayer
+    {
+        explicit FamiStudioPlayer(nes::Song source)
+            : song(std::move(source)), track(song, 0)
+        {
+        }
+
+        ~FamiStudioPlayer()
+        {
+            if (handle >= 0)
+                DxLib::DeleteSoftSoundPlayer(handle);
+        }
+
+        bool Start(double gain)
+        {
+            handle = DxLib::MakeSoftSoundPlayerCustom(1, 16, nes::sampleRate);
+            return handle >= 0 && Queue(gain) && DxLib::StartSoftSoundPlayer(handle) == 0;
+        }
+
+        bool Queue(double gain)
+        {
+            constexpr int targetSamples = nes::sampleRate * 80 / 1000;
+            int buffered = 0;
+            const int queued = DxLib::GetStockDataLengthSoftSoundPlayer(handle, &buffered);
+            if (queued < 0) return false;
+            const int needed = targetSamples - (queued + buffered);
+            if (needed <= 0) return true;
+
+            std::array<std::int16_t, targetSamples> pcm;
+            for (int i = 0; i < needed; ++i)
+                pcm[i] = static_cast<std::int16_t>(std::lround(track.nextSample() * gain));
+            return DxLib::AddDirectDataSoftSoundPlayer(handle, pcm.data(), needed) == 0;
+        }
+
+        nes::Song song;
+        nes::PulseTrack track;
+        int handle = -1;
+        bool paused = false;
+        int fadeTotal = 0;
+        int fadeRemaining = 0;
+    };
+
     AudioManager::AudioManager()
         : _bgmChannels(static_cast<int>(kApuVoiceCount)),
         _bgmManager(_bgmChannels), _seManager(),
@@ -25,9 +71,17 @@ namespace mm2hack::apps::systems::audio
         _seManager.SetBgmManager(&_bgmManager);
     }
 
+    AudioManager::~AudioManager() = default;
+
     bool AudioManager::Initialize(const std::wstring& configPath)
     {
-        return AudioInitializer::InitializeAudio(configPath, _bgmManager, _seManager);
+        AudioConfigLoader config;
+        if (!config.LoadFromFile(configPath) ||
+            !AudioInitializer::InitializeAudio(config, _bgmManager, _seManager))
+            return false;
+        _famiStudioPlayer.reset();
+        _config = std::move(config);
+        return true;
     }
 
     bool AudioManager::Initialize(const std::wstring_view configPath)
@@ -37,16 +91,48 @@ namespace mm2hack::apps::systems::audio
 
     void AudioManager::PlayBgm(const std::wstring& name)
     {
-        _bgmManager.Play(name);
+        const auto& tracks = _config.GetBgmConfigs();
+        if (const auto it = tracks.find(name); it != tracks.end() && it->second.famiStudio)
+        {
+            const auto& source = *it->second.famiStudio;
+            try
+            {
+                auto song = nes::load(source.file, source.song);
+                if (song.channels[0].instances.empty())
+                    throw std::runtime_error("Song has no Square1 pattern instances");
+                auto next = std::make_unique<FamiStudioPlayer>(std::move(song));
+                if (!next->Start(famiStudioGain_()))
+                    throw std::runtime_error("Could not start the PCM stream");
+                _bgmManager.Stop();
+                _famiStudioPlayer = std::move(next);
+            }
+            catch (const std::exception& e)
+            {
+                const auto reason = utils::utf8_to_wstring(e.what());
+                utils::debug_log(L"FamiStudio BGM {} failed: {}", name, reason);
+            }
+            return;
+        }
+        if (_bgmManager.Play(name))
+            _famiStudioPlayer.reset();
     }
 
     void AudioManager::StopBgm()
     {
+        _famiStudioPlayer.reset();
         _bgmManager.Stop();
     }
 
     void AudioManager::FadeOutBgm(int frames)
     {
+        if (_famiStudioPlayer)
+        {
+            if (frames <= 0)
+                StopBgm();
+            else
+                _famiStudioPlayer->fadeTotal = _famiStudioPlayer->fadeRemaining = frames;
+            return;
+        }
         _bgmManager.FadeOut(frames);
     }
 
@@ -100,6 +186,9 @@ namespace mm2hack::apps::systems::audio
 
     void AudioManager::Pause()
     {
+        if (_famiStudioPlayer && !_famiStudioPlayer->paused &&
+            DxLib::StopSoftSoundPlayer(_famiStudioPlayer->handle) == 0)
+            _famiStudioPlayer->paused = true;
         _bgmManager.Pause();
         _seManager.Pause();
     }
@@ -116,13 +205,16 @@ namespace mm2hack::apps::systems::audio
 
     void AudioManager::Resume()
     {
+        if (_famiStudioPlayer && _famiStudioPlayer->paused &&
+            DxLib::StartSoftSoundPlayer(_famiStudioPlayer->handle) == 0)
+            _famiStudioPlayer->paused = false;
         _bgmManager.Resume();
         _seManager.Resume();
     }
 
     bool AudioManager::CaptureBgmState(BgmTransportState& state) const
     {
-        return _bgmManager.CaptureState(state);
+        return !_famiStudioPlayer && _bgmManager.CaptureState(state);
     }
 
     bool AudioManager::ValidateBgmState(const BgmTransportState& state) const
@@ -132,7 +224,9 @@ namespace mm2hack::apps::systems::audio
 
     bool AudioManager::RestoreBgmState(const BgmTransportState& state)
     {
-        return _bgmManager.RestoreState(state);
+        if (!_bgmManager.RestoreState(state)) return false;
+        _famiStudioPlayer.reset();
+        return true;
     }
 
     bool AudioManager::CaptureSeState(SeTransportState& state) const
@@ -152,6 +246,7 @@ namespace mm2hack::apps::systems::audio
 
     void AudioManager::SetEnabled(bool enabled)
     {
+        _enabled = enabled;
         _mixer.SetEnabled(enabled);
     }
 
@@ -167,13 +262,42 @@ namespace mm2hack::apps::systems::audio
     {
         _seManager.Update();
         _bgmManager.Update();
+        if (_famiStudioPlayer && !_famiStudioPlayer->paused)
+        {
+            auto& player = *_famiStudioPlayer;
+            double gain = famiStudioGain_();
+            if (player.fadeTotal > 0)
+            {
+                if (--player.fadeRemaining == 0)
+                {
+                    _famiStudioPlayer.reset();
+                    return;
+                }
+                gain *= static_cast<double>(player.fadeRemaining) / player.fadeTotal;
+            }
+            if (!player.Queue(gain))
+            {
+                utils::debug_log(L"FamiStudio BGM: PCM queue failed");
+                _famiStudioPlayer.reset();
+            }
+        }
     }
 
     void AudioManager::Release()
     {
+        _famiStudioPlayer.reset();
+        _config = {};
         _bgmManager.Release();
         _seManager.Release();
         _mutedChannels.clear();
+    }
+
+    double AudioManager::famiStudioGain_() const
+    {
+        if (!_enabled || _mutedChannels.contains({SoundChip::APU, static_cast<int>(ApuVoice::Pulse1)}))
+            return 0.0;
+        constexpr double max = config::SystemConfig::kAudioMaxVolume;
+        return (_mixer.GetMasterVolume() / max) * (_mixer.GetBgmVolume() / max);
     }
 
     int AudioManager::toDxVolume_(int uiVolume)

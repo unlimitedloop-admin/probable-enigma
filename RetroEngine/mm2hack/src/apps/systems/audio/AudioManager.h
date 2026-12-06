@@ -9,6 +9,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -31,7 +32,7 @@ namespace mm2hack::apps::systems::audio
     {
     public:
         AudioManager();
-        ~AudioManager() = default;
+        ~AudioManager();
 
         // Initialize audio system with configuration file
         bool Initialize(const std::wstring& configPath);
@@ -43,6 +44,7 @@ namespace mm2hack::apps::systems::audio
         void PlayBgm(const std::wstring& name);
         // Stop the background music
         void StopBgm();
+        bool IsFamiStudioBgmActive() const { return _famiStudioPlayer != nullptr; }
         // Fade out the background music over a specified number of frames
         void FadeOutBgm(int frames);
         // Set the BGM volume (0-100)
@@ -102,6 +104,8 @@ namespace mm2hack::apps::systems::audio
         std::function<void(const std::wstring&)> OnSeStopped;
 
     private:
+        struct FamiStudioPlayer;
+        double famiStudioGain_() const;
         int toDxVolume_(int uiVolume);  // Convert volume from 0-100 range to 0-255 range used by the audio system
 
     private:
@@ -113,6 +117,7 @@ namespace mm2hack::apps::systems::audio
         SeManager _seManager;                               // SE manager
         AudioMixer _mixer;                                  // Audio mixer
         AudioConfigLoader _config;                          // Audio configuration loader
+        std::unique_ptr<FamiStudioPlayer> _famiStudioPlayer;
         std::set<std::pair<SoundChip, int>> _mutedChannels; // Set of muted channels (chip, index)
 
         bool _enabled = true;

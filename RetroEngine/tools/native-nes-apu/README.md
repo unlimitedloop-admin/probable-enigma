@@ -6,7 +6,9 @@
 
 `mm2hack` ディレクトリを作業ディレクトリにして、ゲームを引数 `debug` 付きで起動する。**Debug → Script → NES Pulse 1 Test** を選ぶと、A4・デューティ比25%の矩形波1chの再生を開始する。停止・再開は、入力デバイスがゲームパッドの場合は **X**、キーボードの場合は既定で **L** を押す。
 
-オフラインPoCと同じ発振器で 48 kHz / 16-bit / モノラルのPCMを生成し、DxLibのSoftSoundPlayerに再生中も補充する。ゲーム内の矩形波テストは固定音で、楽曲TXTの演奏は下記のオフラインツールで確認できる。
+**Debug → Script → FamiStudio Song Test** を選ぶと、`AudioManager::PlayBgm(L"walk_the_invisible")` がテスト用の `assets/_exams/audio/json/audio_config.json` に登録されたTXTを読み、楽曲のSquare1を再生する。停止後に再開すると曲頭から始まる。曲末ではTXTの `LoopPoint` に戻る。
+
+両テストは 48 kHz / 16-bit / モノラルのPCMを生成し、DxLibのSoftSoundPlayerに再生中も補充する。楽曲テストではオフラインPoCと同じパーサー、演奏処理、発振器を使用する。APU BGMのセーブ復元とSEの排他制御は今後の実装範囲。
 
 ## 実行
 

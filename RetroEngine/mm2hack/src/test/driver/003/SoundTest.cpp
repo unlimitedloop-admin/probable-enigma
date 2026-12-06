@@ -18,6 +18,7 @@ namespace mm2hack::apps::scenes
         constexpr int pulseTimer = static_cast<int>(nes::cpuClock / (16 * 440) - 0.5);
         constexpr int pulseVolume = 10;
         constexpr int pulseDuty = 1; // 25%
+        const std::wstring songId = L"walk_the_invisible";
     }
 
     bool SoundTest::Initialize()
@@ -30,7 +31,14 @@ namespace mm2hack::apps::scenes
 
         // Initialize audio systems here
         auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
-        return audio.Initialize(std::wstring(L"assets\\_exams\\audio\\json\\audio_config.json"));
+        if (!audio.Initialize(std::wstring(L"assets\\_exams\\audio\\json\\audio_config.json")))
+            return false;
+        if (_mode == Mode::FamiStudioSong)
+        {
+            audio.PlayBgm(songId);
+            _isPlayThisTrack = true;
+        }
+        return true;
     }
 
     void SoundTest::Update()
@@ -56,6 +64,25 @@ namespace mm2hack::apps::scenes
         }
 
         auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
+        if (_mode == Mode::FamiStudioSong)
+        {
+            if (input.PressedFrames(Key16::X) == 1)
+            {
+                if (audio.IsFamiStudioBgmActive())
+                {
+                    audio.StopBgm();
+                    _isPlayThisTrack = false;
+                }
+                else
+                {
+                    audio.PlayBgm(songId);
+                    _isPlayThisTrack = true;
+                }
+            }
+            audio.Update();
+            return;
+        }
+
         if (input.PressedFrames(Key16::START) == 1)
         {
             if (_isPlayThisTrack)
@@ -94,6 +121,18 @@ namespace mm2hack::apps::scenes
 
     void SoundTest::RenderOverlay()
     {
+        if (_mode == Mode::FamiStudioSong)
+        {
+            const auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
+            const auto white = DxLib::GetColor(255, 255, 255);
+            const auto* status = audio.IsFamiStudioBgmActive() ? L"Square1: playing" :
+                _isPlayThisTrack ? L"Square1: playback failed" : L"Square1: stopped";
+            DxLib::DrawString(20, 36, L"walk the invisible (FamiStudio TXT)", white);
+            DxLib::DrawString(20, 56, status, white);
+            DxLib::DrawString(20, 76, L"X (keyboard default: L): Toggle BGM", white);
+            return;
+        }
+
         if (_mode == Mode::NesPulse)
         {
             const auto white = DxLib::GetColor(255, 255, 255);

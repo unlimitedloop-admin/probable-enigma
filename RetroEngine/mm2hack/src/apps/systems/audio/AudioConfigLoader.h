@@ -9,6 +9,7 @@
 #pragma once
 
 #include <string>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -28,12 +29,18 @@ namespace mm2hack::apps::systems::audio
         ApuVoice voice = ApuVoice::Pulse1;
     };
 
-    // Configuration structure for BGM, which includes multiple channels and loop points
+    struct FamiStudioBgmSource
+    {
+        std::wstring file;
+        std::string song;
+    };
+
     struct BgmConfig
     {
         std::vector<BgmChannelConfig> channels;
         double loopStart = 0.0;
         double loopEnd = 0.0;
+        std::optional<FamiStudioBgmSource> famiStudio;
     };
 
     struct SeChannelConfig
@@ -66,7 +73,6 @@ namespace mm2hack::apps::systems::audio
         const std::unordered_map<std::wstring, SeConfig>& GetSeConfigs() const { return _seConfigs; }
 
     private:
-        const std::wstring kClassName{ L"AudioConfigLoader" };
 
         std::unordered_map<std::wstring, BgmConfig> _bgmConfigs;
         std::unordered_map<std::wstring, SeConfig> _seConfigs;

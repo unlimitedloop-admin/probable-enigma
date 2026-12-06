@@ -16,7 +16,7 @@ namespace mm2hack::apps::scenes
     class SoundTest final : public ITestDriver
     {
     public:
-        enum class Mode { SampleAudio, NesPulse };
+        enum class Mode { SampleAudio, NesPulse, FamiStudioSong };
         explicit SoundTest(Mode mode = Mode::SampleAudio) : _mode(mode) {}
 
         bool Initialize() override;

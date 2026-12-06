@@ -11,19 +11,14 @@
 namespace mm2hack::apps::systems::audio
 {
     bool AudioInitializer::InitializeAudio(
-        const std::wstring& configPath,
+        const AudioConfigLoader& loader,
         BgmManager& bgmManager,
         SeManager& seManager)
     {
-        AudioConfigLoader loader;
-        if (!loader.LoadFromFile(configPath))
-        {
-            return false;
-        }
-
         // Registration of BGM.
         for (const auto& [name, config] : loader.GetBgmConfigs())
         {
+            if (config.famiStudio) continue;
             std::vector<std::wstring> filepaths;
             std::vector<int> volumes;
             std::vector<ApuVoice> voices;

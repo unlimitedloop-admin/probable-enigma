@@ -171,6 +171,21 @@ namespace mm2hack::apps::systems::audio
         bool try_parse_bgm(const json& source, BgmConfig& result)
         {
             if (!source.is_object()) return false;
+            if (const auto type = source.find("source"); type != source.end())
+            {
+                if (*type != "famistudio_txt" || source.contains("channels") ||
+                    source.contains("loop_start") || source.contains("loop_end"))
+                    return false;
+                FamiStudioBgmSource track;
+                const auto song = source.find("song");
+                if (song == source.end() || !song->is_string() ||
+                    !try_read_file(source, track.file))
+                    return false;
+                track.song = song->get<std::string>();
+                if (track.song.empty()) return false;
+                result.famiStudio = std::move(track);
+                return true;
+            }
             const auto channels = source.find("channels");
             if (channels == source.end() || !channels->is_array() || channels->empty())
             {
