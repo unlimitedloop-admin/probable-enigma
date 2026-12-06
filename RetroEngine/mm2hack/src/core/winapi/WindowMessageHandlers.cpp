@@ -390,6 +390,11 @@ namespace mm2hack::core::winapi
             setGameState(GameState::Running);
             break;
 
+        case ID_SCRIPT_NES_PULSE:
+            seq.StartTestSequence(6);
+            setGameState(GameState::Running);
+            break;
+
         default:
             break;
         }

@@ -225,6 +225,7 @@
     <ClInclude Include="src\apps\runtime\IGameContext.h" />
     <ClInclude Include="src\apps\runtime\GameContext.h" />
     <ClInclude Include="src\apps\systems\audio\ApuVoice.h" />
+    <ClInclude Include="src\apps\systems\audio\PulseOscillator.h" />
     <ClInclude Include="src\apps\systems\audio\ApuVoiceArbiter.h" />
     <ClInclude Include="src\apps\systems\audio\BgmTransportState.h" />
     <ClInclude Include="src\apps\systems\audio\ISoundChannel.h" />

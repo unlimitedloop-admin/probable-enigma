@@ -8,6 +8,7 @@
 //==============================================================================
 #pragma once
 
+#include "apps/systems/audio/PulseOscillator.h"
 #include "test/driver/ITestDriver.h"
 
 namespace mm2hack::apps::scenes
@@ -15,8 +16,8 @@ namespace mm2hack::apps::scenes
     class SoundTest final : public ITestDriver
     {
     public:
-        SoundTest() {}
-        ~SoundTest() {}
+        enum class Mode { SampleAudio, NesPulse };
+        explicit SoundTest(Mode mode = Mode::SampleAudio) : _mode(mode) {}
 
         bool Initialize() override;
         void Update() override;
@@ -25,6 +26,14 @@ namespace mm2hack::apps::scenes
         void Finalize() override;
 
     private:
+        void StartPulse();
+        bool QueuePulseSamples();
+        void StopPulse();
+
+        const Mode _mode;
         bool _isPlayThisTrack = false;
+        int _pulsePlayer = -1;
+        bool _pulseFailed = false;
+        systems::audio::nes::PulseOscillator _pulse;
     };
 }

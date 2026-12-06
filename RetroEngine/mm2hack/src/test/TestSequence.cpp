@@ -32,6 +32,9 @@ namespace mm2hack::apps::sequence
         case 5:
             _driver = std::make_unique<scenes::LissajousCurveBG>();
             break;
+        case 6:
+            _driver = std::make_unique<scenes::SoundTest>(scenes::SoundTest::Mode::NesPulse);
+            break;
         default:
             throw std::invalid_argument("Invalid script number");
         }

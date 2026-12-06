@@ -13,10 +13,13 @@
 #include <utility>
 #include <vector>
 
+#include "../../mm2hack/src/apps/systems/audio/PulseOscillator.h"
+
 namespace {
 using Fields = std::map<std::string, std::string>;
-constexpr int sampleRate = 48000;
-constexpr double cpuClock = 19687500.0 / 11;
+using mm2hack::apps::systems::audio::nes::PulseOscillator;
+using mm2hack::apps::systems::audio::nes::cpuClock;
+using mm2hack::apps::systems::audio::nes::sampleRate;
 constexpr std::array<const char*, 2> channelNames{"Square1", "Square2"};
 
 int number(const Fields& fields, const std::string& key, int fallback = 0)
@@ -227,29 +230,6 @@ struct PulseSequencer {
     }
 };
 
-struct PulseOscillator {
-    double phase = 0;
-    double previous = 0;
-    double filtered = 0;
-
-    std::int16_t sample(const PulseFrame& frame)
-    {
-        constexpr std::array<unsigned, 4> dutyMasks{0x02, 0x06, 0x1e, 0xf9};
-        double level = 0;
-        if (frame.timer >= 8 && frame.timer <= 2047) {
-            const auto step = static_cast<unsigned>(phase * 8);
-            level = ((dutyMasks[frame.duty] >> step) & 1) * frame.volume;
-            phase += cpuClock / (16 * (frame.timer + 1) * sampleRate);
-            phase -= std::floor(phase);
-        }
-        const double dac = 95.88 * level / (8128 + 100 * level);
-        // Remove the pulse DAC's DC component for listening.
-        filtered = dac - previous + 0.988 * filtered;
-        previous = dac;
-        return static_cast<std::int16_t>(std::lround(filtered * 32767));
-    }
-};
-
 void writeLittleEndian(std::ostream& out, std::uint32_t value, int bytes)
 {
     for (int i = 0; i < bytes; ++i)
@@ -301,11 +281,11 @@ void render(const Song& song, std::size_t index, const std::filesystem::path& fo
                     sequencer.apply(song, *it->second, frame);
                 const auto state = sequencer.tick(frame);
                 if (state.attack)
-                    oscillator.phase = 0;
+                    oscillator.resetPhase();
                 trace << frame << ',' << sampleAt(frame) << ',' << slot << ',' << row << ','
                       << state.timer << ',' << state.volume << ',' << state.duty << ',' << state.attack << '\n';
                 for (auto i = sampleAt(frame); i < sampleAt(frame + 1); ++i)
-                    writeLittleEndian(wav, static_cast<std::uint16_t>(oscillator.sample(state)), 2);
+                    writeLittleEndian(wav, static_cast<std::uint16_t>(oscillator.sample(state.timer, state.volume, state.duty)), 2);
             }
         }
     }

@@ -2,6 +2,12 @@
 
 ゲームソリューションとは独立した C++20 のコンソールツール。FamiStudio TXT の最初の曲を読み、矩形波2チャンネルをそれぞれ 48 kHz / 16-bit / モノラルの PCM WAV に書き出す。既存の入力データは `mm2hack/assets/sounds/BGMs/walk_the_invisible_beta1.txt` にある。
 
+## ゲーム内での発音テスト
+
+`mm2hack` ディレクトリを作業ディレクトリにして、ゲームを引数 `debug` 付きで起動する。**Debug → Script → NES Pulse 1 Test** を選ぶと、A4・デューティ比25%の矩形波1chの再生を開始する。停止・再開は、入力デバイスがゲームパッドの場合は **X**、キーボードの場合は既定で **L** を押す。
+
+オフラインPoCと同じ発振器で 48 kHz / 16-bit / モノラルのPCMを生成し、DxLibのSoftSoundPlayerに再生中も補充する。ゲーム内の矩形波テストは固定音で、楽曲TXTの演奏は下記のオフラインツールで確認できる。
+
 ## 実行
 
 Visual Studio の x64 Native Tools Command Prompt で、`RetroEngine.sln` のあるディレクトリから実行する。
