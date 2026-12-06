@@ -1,10 +1,13 @@
 #include <fstream>
 #include <iostream>
+#include <limits>
 
-#include "../../mm2hack/src/apps/systems/audio/FamiStudioPulseTrack.h"
+#include "../../mm2hack/src/apps/systems/audio/FamiStudioApuTrack.h"
 
 namespace {
 using namespace mm2hack::apps::systems::audio::nes;
+using mm2hack::apps::systems::audio::ApuVoice;
+using mm2hack::apps::systems::audio::ToIndex;
 
 void writeLittleEndian(std::ostream& out, std::uint32_t value, int bytes)
 {
@@ -12,15 +15,11 @@ void writeLittleEndian(std::ostream& out, std::uint32_t value, int bytes)
         out.put(static_cast<char>((value >> (8 * i)) & 0xff));
 }
 
-void render(const Song& song, std::size_t index, const std::filesystem::path& folder)
+void writeWaveHeader(std::ostream& wav, std::int64_t samples)
 {
-    const auto frames = (2 * song.slots - song.loop) * song.slotFrames;
-    std::ofstream wav(folder / (std::string(channelNames[index]) + ".wav"), std::ios::binary);
-    std::ofstream trace(folder / (std::string(channelNames[index]) + ".csv"));
-    if (!wav || !trace)
-        throw std::runtime_error("Cannot open WAV or CSV output");
-
-    const auto dataBytes = static_cast<std::uint32_t>(2 * sampleAt(frames));
+    if (samples > (std::numeric_limits<std::uint32_t>::max() - 36) / 2)
+        throw std::runtime_error("Song exceeds RIFF WAV size limit");
+    const auto dataBytes = static_cast<std::uint32_t>(2 * samples);
     wav.write("RIFF", 4);
     writeLittleEndian(wav, 36 + dataBytes, 4);
     wav.write("WAVEfmt ", 8);
@@ -33,23 +32,54 @@ void render(const Song& song, std::size_t index, const std::filesystem::path& fo
     writeLittleEndian(wav, 16, 2);
     wav.write("data", 4);
     writeLittleEndian(wav, dataBytes, 4);
+}
+
+void render(const Song& song, ApuVoice voice, const std::filesystem::path& folder)
+{
+    const auto frames = (2 * song.slots - song.loop) * song.slotFrames;
+    const auto name = std::string(channelNames[ToIndex(voice)]);
+    std::ofstream wav(folder / (name + ".wav"), std::ios::binary);
+    std::ofstream trace(folder / (name + ".csv"));
+    if (!wav || !trace)
+        throw std::runtime_error("Cannot open WAV or CSV output");
+    writeWaveHeader(wav, sampleAt(frames));
 
     trace << "frame,sample,slot,row,timer,volume,duty,attack\n";
-    PulseTrack track(song, index);
+    ApuTrack track(song, voice);
+    ApuDac dac;
     for (int frame = 0; frame < frames; ++frame) {
         const int slot = track.slot();
         const int row = track.row();
         const auto state = track.nextFrame();
         trace << frame << ',' << sampleAt(frame) << ',' << slot << ',' << row << ','
               << state.timer << ',' << state.volume << ',' << state.duty << ',' << state.attack << '\n';
-        for (auto i = sampleAt(frame); i < sampleAt(frame + 1); ++i)
-            writeLittleEndian(wav, static_cast<std::uint16_t>(track.nextSample()), 2);
+        for (auto i = sampleAt(frame); i < sampleAt(frame + 1); ++i) {
+            const int level = track.nextLevel();
+            const auto pcm = dac.sample(
+                voice == ApuVoice::Pulse1 || voice == ApuVoice::Pulse2 ? level : 0,
+                voice == ApuVoice::Triangle ? level : 0, voice == ApuVoice::Noise ? level : 0,
+                voice == ApuVoice::Dpcm ? level : 0);
+            writeLittleEndian(wav, static_cast<std::uint16_t>(pcm), 2);
+        }
     }
     wav.flush();
     trace.flush();
     if (!wav || !trace)
         throw std::runtime_error("Failed writing WAV or CSV");
-    std::cout << channelNames[index] << ": " << frames << " frames, " << sampleAt(frames) << " samples\n";
+    std::cout << name << ": " << frames << " frames, " << sampleAt(frames) << " samples\n";
+}
+
+void renderMix(const Song& song, const std::filesystem::path& folder)
+{
+    const auto samples = sampleAt((2 * song.slots - song.loop) * song.slotFrames);
+    std::ofstream wav(folder / "Mix.wav", std::ios::binary);
+    if (!wav) throw std::runtime_error("Cannot open mix WAV output");
+    writeWaveHeader(wav, samples);
+    ApuMix mix(song);
+    for (std::int64_t i = 0; i < samples; ++i)
+        writeLittleEndian(wav, static_cast<std::uint16_t>(mix.nextSample({})), 2);
+    wav.flush();
+    if (!wav) throw std::runtime_error("Failed writing mix WAV");
 }
 }
 
@@ -64,7 +94,8 @@ int wmain(int argc, wchar_t* argv[])
         const std::filesystem::path output(argv[2]);
         std::filesystem::create_directories(output);
         for (std::size_t i = 0; i < channelNames.size(); ++i)
-            render(song, i, output);
+            render(song, static_cast<ApuVoice>(i), output);
+        renderMix(song, output);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

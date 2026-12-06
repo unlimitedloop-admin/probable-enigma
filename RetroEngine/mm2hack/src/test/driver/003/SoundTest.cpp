@@ -125,8 +125,8 @@ namespace mm2hack::apps::scenes
         {
             const auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
             const auto white = DxLib::GetColor(255, 255, 255);
-            const auto* status = audio.IsFamiStudioBgmActive() ? L"Square1: playing" :
-                _isPlayThisTrack ? L"Square1: playback failed" : L"Square1: stopped";
+            const auto* status = audio.IsFamiStudioBgmActive() ? L"NES APU: playing (5 voices)" :
+                _isPlayThisTrack ? L"Playback failed" : L"Stopped";
             DxLib::DrawString(20, 36, L"walk the invisible (FamiStudio TXT)", white);
             DxLib::DrawString(20, 56, status, white);
             DxLib::DrawString(20, 76, L"X (keyboard default: L): Toggle BGM", white);
@@ -154,6 +154,7 @@ namespace mm2hack::apps::scenes
     void SoundTest::StartPulse()
     {
         _pulse = {};
+        _pulseDac = {};
         _pulsePlayer = DxLib::MakeSoftSoundPlayerCustom(1, 16, nes::sampleRate);
         _pulseFailed = _pulsePlayer < 0 || !QueuePulseSamples() ||
             DxLib::StartSoftSoundPlayer(_pulsePlayer) < 0;
@@ -190,7 +191,7 @@ namespace mm2hack::apps::scenes
         std::array<std::int16_t, pulseBufferSamples> pcm;
         for (int i = 0; i < neededSamples; ++i)
         {
-            pcm[i] = _pulse.sample(pulseTimer, pulseVolume, pulseDuty);
+            pcm[i] = _pulseDac.sample(_pulse.nextLevel(pulseTimer, pulseVolume, pulseDuty));
         }
         return DxLib::AddDirectDataSoftSoundPlayer(_pulsePlayer, pcm.data(), neededSamples) == 0;
     }

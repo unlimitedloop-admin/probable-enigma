@@ -8,7 +8,7 @@
 //==============================================================================
 #pragma once
 
-#include "apps/systems/audio/PulseOscillator.h"
+#include "apps/systems/audio/NesApuOscillators.h"
 #include "test/driver/ITestDriver.h"
 
 namespace mm2hack::apps::scenes
@@ -35,5 +35,6 @@ namespace mm2hack::apps::scenes
         int _pulsePlayer = -1;
         bool _pulseFailed = false;
         systems::audio::nes::PulseOscillator _pulse;
+        systems::audio::nes::ApuDac _pulseDac;
     };
 }

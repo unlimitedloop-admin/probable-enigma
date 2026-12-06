@@ -10,7 +10,7 @@
 #include "AudioInitializer.h"
 #include "BgmTransportState.h"
 #include "ChannelManager.h"
-#include "FamiStudioPulseTrack.h"
+#include "FamiStudioApuTrack.h"
 #include "config/SoundConfig.h"
 #include "SeTransportState.h"
 #include "SoundChannel.h"
@@ -22,7 +22,7 @@ namespace mm2hack::apps::systems::audio
     struct AudioManager::FamiStudioPlayer
     {
         explicit FamiStudioPlayer(nes::Song source)
-            : song(std::move(source)), track(song, 0)
+            : song(std::move(source)), mix(song)
         {
         }
 
@@ -32,13 +32,13 @@ namespace mm2hack::apps::systems::audio
                 DxLib::DeleteSoftSoundPlayer(handle);
         }
 
-        bool Start(double gain)
+        bool Start(double gain, const std::array<bool, kApuVoiceCount>& muted)
         {
             handle = DxLib::MakeSoftSoundPlayerCustom(1, 16, nes::sampleRate);
-            return handle >= 0 && Queue(gain) && DxLib::StartSoftSoundPlayer(handle) == 0;
+            return handle >= 0 && Queue(gain, muted) && DxLib::StartSoftSoundPlayer(handle) == 0;
         }
 
-        bool Queue(double gain)
+        bool Queue(double gain, const std::array<bool, kApuVoiceCount>& muted)
         {
             constexpr int targetSamples = nes::sampleRate * 80 / 1000;
             int buffered = 0;
@@ -49,12 +49,12 @@ namespace mm2hack::apps::systems::audio
 
             std::array<std::int16_t, targetSamples> pcm;
             for (int i = 0; i < needed; ++i)
-                pcm[i] = static_cast<std::int16_t>(std::lround(track.nextSample() * gain));
+                pcm[i] = static_cast<std::int16_t>(std::lround(mix.nextSample(muted) * gain));
             return DxLib::AddDirectDataSoftSoundPlayer(handle, pcm.data(), needed) == 0;
         }
 
         nes::Song song;
-        nes::PulseTrack track;
+        nes::ApuMix mix;
         int handle = -1;
         bool paused = false;
         int fadeTotal = 0;
@@ -98,10 +98,12 @@ namespace mm2hack::apps::systems::audio
             try
             {
                 auto song = nes::load(source.file, source.song);
-                if (song.channels[0].instances.empty())
-                    throw std::runtime_error("Song has no Square1 pattern instances");
+                if (std::ranges::none_of(song.channels, [](const auto& channel) {
+                    return !channel.instances.empty();
+                }))
+                    throw std::runtime_error("Song has no NES APU pattern instances");
                 auto next = std::make_unique<FamiStudioPlayer>(std::move(song));
-                if (!next->Start(famiStudioGain_()))
+                if (!next->Start(famiStudioGain_(), famiStudioMutedVoices_()))
                     throw std::runtime_error("Could not start the PCM stream");
                 _bgmManager.Stop();
                 _famiStudioPlayer = std::move(next);
@@ -275,7 +277,7 @@ namespace mm2hack::apps::systems::audio
                 }
                 gain *= static_cast<double>(player.fadeRemaining) / player.fadeTotal;
             }
-            if (!player.Queue(gain))
+            if (!player.Queue(gain, famiStudioMutedVoices_()))
             {
                 utils::debug_log(L"FamiStudio BGM: PCM queue failed");
                 _famiStudioPlayer.reset();
@@ -294,10 +296,18 @@ namespace mm2hack::apps::systems::audio
 
     double AudioManager::famiStudioGain_() const
     {
-        if (!_enabled || _mutedChannels.contains({SoundChip::APU, static_cast<int>(ApuVoice::Pulse1)}))
+        if (!_enabled)
             return 0.0;
         constexpr double max = config::SystemConfig::kAudioMaxVolume;
         return (_mixer.GetMasterVolume() / max) * (_mixer.GetBgmVolume() / max);
+    }
+
+    std::array<bool, kApuVoiceCount> AudioManager::famiStudioMutedVoices_() const
+    {
+        std::array<bool, kApuVoiceCount> muted{};
+        for (std::size_t i = 0; i < muted.size(); ++i)
+            muted[i] = _mutedChannels.contains({SoundChip::APU, static_cast<int>(i)});
+        return muted;
     }
 
     int AudioManager::toDxVolume_(int uiVolume)
