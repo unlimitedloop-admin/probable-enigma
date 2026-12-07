@@ -26,6 +26,13 @@
         { "voice": "pulse2", "priority": 2 },
         { "voice": "noise", "priority": 2 }
       ]
+    },
+    "rock_buster_charge": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/ExBusterCharge_SE.txt",
+      "song": "ExBusterCharge",
+      "channels": [{ "voice": "pulse2", "priority": 2 }],
+      "restore_policy": "continuous"
     }
   }
 }

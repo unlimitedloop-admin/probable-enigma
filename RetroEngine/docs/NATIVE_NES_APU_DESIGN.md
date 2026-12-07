@@ -89,4 +89,4 @@ Sunsoft FME-7（FamiStudioのSunsoft S5B）は対応範囲外。 [FamiStudioの�
 - TXT音源のループ位置はFamiStudioで編集してTXTに書き出す。TXT音源のJSONでは `loop_start` と `loop_end` を指定できない。WAVからの移行が完了したら、WAV用のループ区間の読み込みと適用を削除する。
 - `plink_ring` の移行先は `assets/sounds/SoundEffects/Plink_SE.txt` の `Plink_SE`。TXTはSquare2で発音する。Debugの旧オーディオテストと専用のサンプルWAVは撤去済み。
 - 旧WAV版と声部が変わる例がある。`rock_buster_bang` はSquare2とNoise、`enemy_small_explosion` は `Boom_SE` を使う場合はSquare2とNoiseを占有する。切り替え時に効果音の割り込みを確認する。
-- TXTのワンショットはDebugのSoundPropertyで登録し、`PlaySe()` から再生できる。初期化時に声部別PCMを生成し、既存のSE優先度判定とDxLibのメモリサウンドを使う。TXT BGMはSEが占有する声部をPCM補充時にミュートし、演奏位置を進める。連続SEとセーブ復元、実ゲームのSoundProperty切り替えは今後の作業。
+- TXTのワンショットとチャージ音はDebugのSoundPropertyで登録し、`PlaySe()` から再生できる。初期化時に声部別PCMを生成し、既存のSE優先度判定とDxLibのメモリサウンドを使う。チャージ音はTXTの `LoopPoint` をサンプル位置に変換し、DxLibで曲末からループさせる。`continuous` のTXT効果音には有効な `LoopPoint` が必要。TXT BGMはSEが占有する声部をPCM補充時にミュートし、演奏位置を進める。実ゲームのSoundProperty切り替えは今後の作業。

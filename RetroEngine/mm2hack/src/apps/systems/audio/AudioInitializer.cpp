@@ -51,14 +51,16 @@ namespace mm2hack::apps::systems::audio
                 priorities.push_back(ch.priority);
             }
             std::vector<std::vector<std::int16_t>> pcm;
+            std::int64_t loopStartSample = -1;
             if (config.famiStudio)
             {
                 try
                 {
                     const auto& source = *config.famiStudio;
                     const auto song = nes::load(source.file, source.song);
-                    if (song.loop >= 0) return false;
                     const auto count = static_cast<std::size_t>(nes::sampleAt(song.frames()));
+                    if (song.loop >= 0)
+                        loopStartSample = nes::sampleAt(song.frames() - song.frames(song.loop));
                     pcm.resize(voices.size());
                     for (std::size_t index = 0; index < kApuVoiceCount; ++index)
                     {
@@ -96,7 +98,8 @@ namespace mm2hack::apps::systems::audio
                 config.loopEnd,
                 config.restorePolicy,
                 std::move(pcm),
-                nes::sampleRate))
+                nes::sampleRate,
+                loopStartSample))
             {
                 return false;
             }

@@ -23,6 +23,7 @@ namespace mm2hack::apps::systems::audio
         // Load a sound file
         virtual bool Load(const std::wstring& filepath) = 0;
         virtual bool LoadPcm(std::span<const std::int16_t>, int) { return false; }
+        virtual bool SetLoopStartSample(std::int64_t) { return false; }
         // Play the sound
         virtual void Play(bool loop = false) = 0;
         // Stop the sound

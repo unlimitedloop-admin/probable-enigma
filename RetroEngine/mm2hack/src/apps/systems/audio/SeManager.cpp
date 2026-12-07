@@ -46,7 +46,8 @@ namespace mm2hack::apps::systems::audio
         double loopEnd,
         SeRestorePolicy restorePolicy,
         std::vector<std::vector<std::int16_t>> pcm,
-        int sampleRate
+        int sampleRate,
+        std::int64_t loopStartSample
         )
     {
         const bool generated = !pcm.empty();
@@ -54,8 +55,11 @@ namespace mm2hack::apps::systems::audio
         if (name.empty() || channelCount == 0 || channelCount != voices.size() ||
             (!priority.empty() && channelCount != priority.size()) ||
             (generated && (!filepath.empty() || sampleRate <= 0 ||
-                loopStart != 0.0 || loopEnd != 0.0 || restorePolicy != SeRestorePolicy::Transient ||
-                std::ranges::any_of(pcm, [](const auto& samples) { return samples.empty(); }))))
+                loopStart != 0.0 || loopEnd != 0.0 ||
+                std::ranges::any_of(pcm, [loopStartSample](const auto& samples) {
+                    return samples.empty() || (loopStartSample >= 0 &&
+                        static_cast<std::size_t>(loopStartSample) >= samples.size());
+                }))) || (!generated && loopStartSample != -1) || loopStartSample < -1)
         {
             return false;
         }
@@ -77,7 +81,7 @@ namespace mm2hack::apps::systems::audio
             priorities.assign(channelCount, SePriority::Normal);
         }
         if (restorePolicy == SeRestorePolicy::Continuous &&
-            (loopEnd <= loopStart || loopEnd <= 0.0))
+            (generated ? loopStartSample < 0 : (loopEnd <= loopStart || loopEnd <= 0.0)))
         {
             return false;
         }
@@ -90,7 +94,8 @@ namespace mm2hack::apps::systems::audio
             loopEnd,
             restorePolicy,
             std::move(pcm),
-            sampleRate
+            sampleRate,
+            loopStartSample
         };
         return true;
     }
@@ -127,7 +132,8 @@ namespace mm2hack::apps::systems::audio
             if (!channel) channel = std::make_unique<SoundChannel>();
             const bool loaded = se.pcm.empty() ? channel->Load(se.filepaths[i]) :
                 channel->LoadPcm(se.pcm[i], se.sampleRate);
-            if (!loaded) return;
+            if (!loaded || (se.loopStartSample >= 0 &&
+                !channel->SetLoopStartSample(se.loopStartSample))) return;
             preparedChannels.push_back(std::move(channel));
         }
 
@@ -145,7 +151,7 @@ namespace mm2hack::apps::systems::audio
             _pausedVoices[static_cast<std::size_t>(chIndex)] = false;
             applyVoiceVolume_(se.voices[i]);
             _seChannels.SetPositionMilliseconds(chIndex, 0);
-            _seChannels.Play(chIndex, false);
+            _seChannels.Play(chIndex, se.loopStartSample >= 0);
 
             _channelToSeName[chIndex] = name;
         }
@@ -227,11 +233,10 @@ namespace mm2hack::apps::systems::audio
 
         for (const auto& [channel_index, name] : _channelToSeName)
         {
-            (void)name;
             const std::size_t index = static_cast<std::size_t>(channel_index);
             if (_pausedVoices[index])
             {
-                _seChannels.Resume(channel_index, false);
+                _seChannels.Resume(channel_index, _seData.at(name).loopStartSample >= 0);
                 _pausedVoices[index] = false;
             }
         }
@@ -360,8 +365,10 @@ namespace mm2hack::apps::systems::audio
             {
                 return false;
             }
-            for (const ApuVoice configured_voice : data_it->second.voices)
+            const auto& data = data_it->second;
+            for (std::size_t i = 0; i < data.voices.size(); ++i)
             {
+                const ApuVoice configured_voice = data.voices[i];
                 const auto saved_voice = std::find_if(
                     instance.voices.begin(), instance.voices.end(),
                     [configured_voice](const SeVoiceTransportState& voice_state)
@@ -369,6 +376,11 @@ namespace mm2hack::apps::systems::audio
                         return voice_state.voice == configured_voice;
                     });
                 if (saved_voice == instance.voices.end()) return false;
+                if (!data.pcm.empty())
+                {
+                    const auto sample = saved_voice->position_milliseconds * data.sampleRate / 1000;
+                    if (static_cast<std::uint64_t>(sample) >= data.pcm[i].size()) return false;
+                }
             }
         }
         return true;
@@ -393,14 +405,17 @@ namespace mm2hack::apps::systems::audio
                     return false;
                 }
                 _logicalVolumes[index] = voice_state.logical_volume;
-                _seChannels.SetPositionMilliseconds(
-                    static_cast<int>(index), voice_state.position_milliseconds);
                 applyVoiceVolume_(voice_state.voice);
                 if (instance.playback_status == SePlaybackStatus::Paused)
                 {
-                    _seChannels.Pause(static_cast<int>(index));
+                    _seChannels.PreparePaused(static_cast<int>(index), voice_state.position_milliseconds);
                     _pausedVoices[index] = true;
                     _voiceArbiter.Release(voice_state.voice, instance.name);
+                }
+                else
+                {
+                    _seChannels.SetPositionMilliseconds(
+                        static_cast<int>(index), voice_state.position_milliseconds);
                 }
             }
         }

@@ -49,7 +49,8 @@ namespace mm2hack::apps::systems::audio
             double loopEnd = 0.0,
             SeRestorePolicy restorePolicy = SeRestorePolicy::Transient,
             std::vector<std::vector<std::int16_t>> pcm = {},
-            int sampleRate = 0
+            int sampleRate = 0,
+            std::int64_t loopStartSample = -1
         );
         // Play SE (search for an available channel, if none found, stop the oldest one and use it)
         void PlaySe(const std::wstring& name, int volume = -1);
@@ -94,6 +95,7 @@ namespace mm2hack::apps::systems::audio
             SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
             std::vector<std::vector<std::int16_t>> pcm;
             int sampleRate = 0;
+            std::int64_t loopStartSample = -1;
         };
 
         void applyBgmOwnership_();

@@ -55,6 +55,11 @@ namespace mm2hack::apps::systems::audio
         return true;
     }
 
+    bool SoundChannel::SetLoopStartSample(std::int64_t position)
+    {
+        return _handle >= 0 && DxLib::SetLoopSamplePosSoundMem(position, _handle) == 0;
+    }
+
     void SoundChannel::Play(bool loop)
     {
         if (_handle != -1)

@@ -135,6 +135,16 @@ namespace mm2hack::apps::scenes
             audio.PlaySe(L"hit_attack");
         if (_mode == Mode::FamiStudioSfx)
         {
+            if (input.PressedFrames(Key16::B) == 1)
+                _isPlayThisTrack = false;
+            if (input.PressedFrames(Key16::X) == 1)
+            {
+                if (_isPlayThisTrack)
+                    audio.StopSe(L"rock_buster_charge");
+                else
+                    audio.PlaySe(L"rock_buster_charge");
+                _isPlayThisTrack = !_isPlayThisTrack;
+            }
             audio.Update();
             return;
         }
@@ -166,6 +176,7 @@ namespace mm2hack::apps::scenes
             const auto white = DxLib::GetColor(255, 255, 255);
             DxLib::DrawString(20, 36, L"FamiStudio SFX Test", white);
             DxLib::DrawString(20, 56, L"A: Plink (SQ2) / B: Hit (SQ2 + Noise)", white);
+            DxLib::DrawString(20, 76, L"X: Toggle charge loop (SQ2)", white);
             return;
         }
         if (_mode == Mode::FamiStudioSong)
@@ -221,6 +232,7 @@ namespace mm2hack::apps::scenes
             auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
             audio.StopSe(L"plink_ring");
             audio.StopSe(L"hit_attack");
+            audio.StopSe(L"rock_buster_charge");
         }
         if (_isPlayThisTrack)
         {

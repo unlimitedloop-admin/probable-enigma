@@ -18,7 +18,7 @@
 
 ## 実行
 
-**Debug → Script → FamiStudio SFX Test** で **A** を押すとPlink（SQ2）、**B** を押すとHit（SQ2＋Noise）が鳴る。FamiStudioの曲テストでも同じ操作でBGMとSEの競合を確認できる。Hitの優先度は2、Plinkは1。TXTのワンショットは初期化時に声部別PCMへ変換し、`PlaySe()` がDxLibのメモリサウンドで再生する。
+**Debug → Script → FamiStudio SFX Test** で **A** を押すとPlink（SQ2）、**B** を押すとHit（SQ2＋Noise）が鳴る。**X** でチャージ音（SQ2）のループを開始・停止できる。優先度はチャージ音とHitが2、Plinkが1。FamiStudioの曲テストではA・BでBGMとSEの競合を確認できる。TXTの効果音は初期化時に声部別PCMへ変換し、`PlaySe()` がDxLibのメモリサウンドで再生する。
 
 Visual Studio の x64 Native Tools Command Prompt で、`RetroEngine.sln` のあるディレクトリから実行する。
 

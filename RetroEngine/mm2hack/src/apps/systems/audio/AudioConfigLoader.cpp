@@ -235,7 +235,7 @@ namespace mm2hack::apps::systems::audio
                 return false;
             }
             if (fromTxt)
-                return result.restorePolicy == SeRestorePolicy::Transient;
+                return true;
 
             if (!try_read_nonnegative_number(source, "loop_start", result.loopStart) ||
                 !try_read_nonnegative_number(source, "loop_end", result.loopEnd))
