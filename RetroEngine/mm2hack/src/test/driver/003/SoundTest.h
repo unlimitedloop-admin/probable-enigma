@@ -8,6 +8,7 @@
 //==============================================================================
 #pragma once
 
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -19,10 +20,10 @@ namespace mm2hack::apps::scenes
     class SoundTest final : public ITestDriver
     {
     public:
-        enum class Mode { NesPulse, FamiStudioSong };
-        explicit SoundTest(Mode mode) : _mode(mode) {}
-        SoundTest(std::wstring songId, std::wstring songTitle)
-            : _mode(Mode::FamiStudioSong), _songId(std::move(songId)), _songTitle(std::move(songTitle)) {}
+        enum class Mode { NesPulse, FamiStudioSong, ApuPreemption };
+        explicit SoundTest(Mode mode);
+        SoundTest(std::wstring songId, std::wstring songTitle);
+        ~SoundTest() override;
 
         bool Initialize() override;
         void Update() override;
@@ -31,6 +32,7 @@ namespace mm2hack::apps::scenes
         void Finalize() override;
 
     private:
+        struct PreemptionDemo;
         void StartPulse();
         bool QueuePulseSamples();
         void StopPulse();
@@ -43,5 +45,6 @@ namespace mm2hack::apps::scenes
         bool _pulseFailed = false;
         systems::audio::nes::PulseOscillator _pulse;
         systems::audio::nes::ApuDac _pulseDac;
+        std::unique_ptr<PreemptionDemo> _preemption;
     };
 }

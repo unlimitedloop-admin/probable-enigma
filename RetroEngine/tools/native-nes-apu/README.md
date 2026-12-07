@@ -14,6 +14,8 @@
 
 両テストは 48 kHz / 16-bit / モノラルのPCMを生成し、DxLibのSoftSoundPlayerに再生中も補充する。楽曲テストではオフラインPoCと同じパーサー、演奏処理、発振器を使用する。APU BGMのセーブ復元とSEの排他制御は今後の実装範囲。
 
+**Debug → Script → APU Voice Priority Test** では、約3.3秒ごとに同じ割り込みを再現する。SQ1の低音は鳴り続け、SQ2はフレーム88〜119でSEに切り替わる。SE終了後の120〜127はSQ2が無音になり、128のBGM音符で復帰する。124の音量指定だけの行では復帰しない。入力の **X**（既定のキーボードでは **L**）で停止・再開する。
+
 ## 実行
 
 Visual Studio の x64 Native Tools Command Prompt で、`RetroEngine.sln` のあるディレクトリから実行する。

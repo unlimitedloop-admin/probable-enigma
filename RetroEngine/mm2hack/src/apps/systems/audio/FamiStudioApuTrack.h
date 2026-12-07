@@ -524,15 +524,15 @@ namespace mm2hack::apps::systems::audio::nes
         }
 
         std::int16_t nextSample(const std::array<bool, kApuVoiceCount>& muted,
-            const std::array<bool, kApuVoiceCount>& owned = {})
+            const std::array<bool, kApuVoiceCount>& owned = {},
+            const std::array<int, kApuVoiceCount>& seLevels = {})
         {
-            const int square1 = _square1.nextLevel(owned[0]);
-            const int square2 = _square2.nextLevel(owned[1]);
-            const int triangle = _triangle.nextLevel(owned[2]);
-            const int noise = _noise.nextLevel(owned[3]);
-            const int dpcm = _dpcm.nextLevel(owned[4]);
-            return _dac.sample((muted[0] ? 0 : square1) + (muted[1] ? 0 : square2),
-                muted[2] ? 0 : triangle, muted[3] ? 0 : noise, muted[4] ? 0 : dpcm);
+            const auto level = [&](ApuTrack& track, std::size_t voice) {
+                const int bgm = track.nextLevel(owned[voice]);
+                return muted[voice] ? 0 : owned[voice] ? seLevels[voice] : bgm;
+            };
+            const int pulse = level(_square1, 0) + level(_square2, 1);
+            return _dac.sample(pulse, level(_triangle, 2), level(_noise, 3), level(_dpcm, 4));
         }
 
     private:

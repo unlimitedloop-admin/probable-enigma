@@ -397,6 +397,10 @@ namespace mm2hack::core::winapi
             seq.StartTestSequence(8);
             setGameState(GameState::Running);
             break;
+        case ID_SCRIPT_APU_PREEMPTION:
+            seq.StartTestSequence(9);
+            setGameState(GameState::Running);
+            break;
 
         default:
             break;

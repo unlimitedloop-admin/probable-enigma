@@ -13,11 +13,11 @@
 #undef APSTUDIO_READONLY_SYMBOLS
 
 /////////////////////////////////////////////////////////////////////////////
-// “ú–{Œê (“ú–{) resources
+// æ—¥æœ¬èªž (æ—¥æœ¬) resources
 
 #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_JPN)
 LANGUAGE LANG_JAPANESE, SUBLANG_DEFAULT
-#pragma code_page(932)
+#pragma code_page(65001)
 
 #ifdef APSTUDIO_INVOKED
 /////////////////////////////////////////////////////////////////////////////
@@ -91,91 +91,92 @@ END
 
 IDR_MAINMENU MENU
 BEGIN
-    POPUP "ƒtƒ@ƒCƒ‹ (&F)"
+    POPUP "ãƒ•ã‚¡ã‚¤ãƒ« (&F)"
     BEGIN
-        MENUITEM "ƒQ[ƒ€‹N“® (&A)\tF1",              ID_FILE_START
-        MENUITEM "ƒŠƒZƒbƒg (&R)\tCtrl+R",           ID_FILE_RESET
-        MENUITEM "ƒQ[ƒ€’âŽ~ (&C)",                  ID_FILE_STOP
-        MENUITEM "ƒfƒoƒbƒOƒ‚[ƒh‚Å‹N“® (&D)\tShift+F1",   ID_FILE_START_DEBUG
+        MENUITEM "ã‚²ãƒ¼ãƒ èµ·å‹• (&A)\tF1",              ID_FILE_START
+        MENUITEM "ãƒªã‚»ãƒƒãƒˆ (&R)\tCtrl+R",           ID_FILE_RESET
+        MENUITEM "ã‚²ãƒ¼ãƒ åœæ­¢ (&C)",                  ID_FILE_STOP
+        MENUITEM "ãƒ‡ãƒãƒƒã‚°ãƒ¢ãƒ¼ãƒ‰ã§èµ·å‹• (&D)\tShift+F1",   ID_FILE_START_DEBUG
         MENUITEM SEPARATOR
-        MENUITEM "ƒXƒe[ƒgƒZ[ƒu (&S)\tCtrl+S",        ID_FILE_SAVE
-        MENUITEM "ƒXƒe[ƒgƒ[ƒh (&L)\tCtrl+L",        ID_FILE_LOAD
-        POPUP "ƒXƒe[ƒgƒZ[ƒuƒXƒƒbƒg (&F)"
+        MENUITEM "ã‚¹ãƒ†ãƒ¼ãƒˆã‚»ãƒ¼ãƒ– (&S)\tCtrl+S",        ID_FILE_SAVE
+        MENUITEM "ã‚¹ãƒ†ãƒ¼ãƒˆãƒ­ãƒ¼ãƒ‰ (&L)\tCtrl+L",        ID_FILE_LOAD
+        POPUP "ã‚¹ãƒ†ãƒ¼ãƒˆã‚»ãƒ¼ãƒ–ã‚¹ãƒ­ãƒƒãƒˆ (&F)"
         BEGIN
-            MENUITEM "ŽŸ‚ÌƒXƒƒbƒg (&N)",                 ID_SLOT_NEXT
-            MENUITEM "‘O‚ÌƒXƒƒbƒg (&P)",                 ID_SLOT_PREVIOUS
+            MENUITEM "æ¬¡ã®ã‚¹ãƒ­ãƒƒãƒˆ (&N)",                 ID_SLOT_NEXT
+            MENUITEM "å‰ã®ã‚¹ãƒ­ãƒƒãƒˆ (&P)",                 ID_SLOT_PREVIOUS
             MENUITEM SEPARATOR
-            MENUITEM "ƒXƒƒbƒg 0 (&0)",                 ID_SLOT_0
-            MENUITEM "ƒXƒƒbƒg 1 (&1)",                 ID_SLOT_1
-            MENUITEM "ƒXƒƒbƒg 2 (&2)",                 ID_SLOT_2
-            MENUITEM "ƒXƒƒbƒg 3 (&3)",                 ID_SLOT_3
-            MENUITEM "ƒXƒƒbƒg 4 (&4)",                 ID_SLOT_4
-            MENUITEM "ƒXƒƒbƒg 5 (&5)",                 ID_SLOT_5
-            MENUITEM "ƒXƒƒbƒg 6 (&6)",                 ID_SLOT_6
-            MENUITEM "ƒXƒƒbƒg 7 (&7)",                 ID_SLOT_7
-            MENUITEM "ƒXƒƒbƒg 8 (&8)",                 ID_SLOT_8
-            MENUITEM "ƒXƒƒbƒg 9 (&9)",                 ID_SLOT_9
-            MENUITEM "‹ó‚«ƒXƒƒbƒg‚ð‘I‘ð (&E)",              ID_SLOT_EMPTY
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 0 (&0)",                 ID_SLOT_0
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 1 (&1)",                 ID_SLOT_1
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 2 (&2)",                 ID_SLOT_2
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 3 (&3)",                 ID_SLOT_3
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 4 (&4)",                 ID_SLOT_4
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 5 (&5)",                 ID_SLOT_5
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 6 (&6)",                 ID_SLOT_6
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 7 (&7)",                 ID_SLOT_7
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 8 (&8)",                 ID_SLOT_8
+            MENUITEM "ã‚¹ãƒ­ãƒƒãƒˆ 9 (&9)",                 ID_SLOT_9
+            MENUITEM "ç©ºãã‚¹ãƒ­ãƒƒãƒˆã‚’é¸æŠž (&E)",              ID_SLOT_EMPTY
         END
         MENUITEM SEPARATOR
-        POPUP "ƒŠƒvƒŒƒC‹L˜^ (&O)"
+        POPUP "ãƒªãƒ—ãƒ¬ã‚¤è¨˜éŒ² (&O)"
         BEGIN
-            MENUITEM "Ä¶... (&P)",                  ID_PLAYREC_PLAYING, GRAYED
-            MENUITEM "‹L˜^... (&R)",                  ID_PLAYREC_RECORDING, GRAYED
-            MENUITEM "’Ç‹L... (&C)",                  ID_PLAYREC_CONTINUATION, GRAYED
-            MENUITEM "’âŽ~ (&S)",                     ID_PLAYREC_STOP, GRAYED
+            MENUITEM "å†ç”Ÿ... (&P)",                  ID_PLAYREC_PLAYING, GRAYED
+            MENUITEM "è¨˜éŒ²... (&R)",                  ID_PLAYREC_RECORDING, GRAYED
+            MENUITEM "è¿½è¨˜... (&C)",                  ID_PLAYREC_CONTINUATION, GRAYED
+            MENUITEM "åœæ­¢ (&S)",                     ID_PLAYREC_STOP, GRAYED
             MENUITEM SEPARATOR
-            MENUITEM "î•ñ (&I)",                     ID_PLAYREC_INFOMATION, GRAYED
-            MENUITEM "ƒvƒƒpƒeƒB... (&E)",               ID_PLAYREC_ELICIT, GRAYED
+            MENUITEM "æƒ…å ± (&I)",                     ID_PLAYREC_INFOMATION, GRAYED
+            MENUITEM "ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£... (&E)",               ID_PLAYREC_ELICIT, GRAYED
         END
         MENUITEM SEPARATOR
-        MENUITEM "I—¹ (&X)\tCtrl+Shift+Q",       ID_APP_EXIT
+        MENUITEM "çµ‚äº† (&X)\tCtrl+Shift+Q",       ID_APP_EXIT
     END
-    POPUP "Ý’è (&C)"
+    POPUP "è¨­å®š (&C)"
     BEGIN
-        POPUP "ƒEƒBƒ“ƒhƒEƒTƒCƒY (&W)"
+        POPUP "ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‚µã‚¤ã‚º (&W)"
         BEGIN
             MENUITEM "1x (&1)",                     ID_SCREEN_1X
             MENUITEM "2x (&2)",                     ID_SCREEN_2X
             MENUITEM "4x (&4)",                     ID_SCREEN_4X
         END
         MENUITEM SEPARATOR
-        MENUITEM "ƒL[ƒRƒ“ƒtƒBƒO (&I)",                ID_MENU_GAMEPAD_SETTINGS
-        MENUITEM "ƒOƒ‰ƒtƒBƒbƒNÝ’è... (&G)",            ID_MENU_GRAPHICS_SETTINGS
-        MENUITEM "ƒTƒEƒ“ƒhÝ’è... (&M)",              ID_MENU_SOUND_SETTINGS
+        MENUITEM "ã‚­ãƒ¼ã‚³ãƒ³ãƒ•ã‚£ã‚° (&I)",                ID_MENU_GAMEPAD_SETTINGS
+        MENUITEM "ã‚°ãƒ©ãƒ•ã‚£ãƒƒã‚¯è¨­å®š... (&G)",            ID_MENU_GRAPHICS_SETTINGS
+        MENUITEM "ã‚µã‚¦ãƒ³ãƒ‰è¨­å®š... (&M)",              ID_MENU_SOUND_SETTINGS
     END
-    POPUP "ƒc[ƒ‹ (&T)"
+    POPUP "ãƒ„ãƒ¼ãƒ« (&T)"
     BEGIN
         POPUP "HUD (&H)"
         BEGIN
-            MENUITEM "ƒtƒŒ[ƒ€ƒJƒEƒ“ƒ^[ (&T)",              ID_HUD_FRAMECOUNTER
+            MENUITEM "ãƒ•ãƒ¬ãƒ¼ãƒ ã‚«ã‚¦ãƒ³ã‚¿ãƒ¼ (&T)",              ID_HUD_FRAMECOUNTER
             MENUITEM "FPS (&F)",                    ID_HUD_FPS
             MENUITEM "Scrolling sync line",         ID_HUD_SCROLLINGSYNCLINE
             MENUITEM "Player position (local)",     ID_HUD_PLAYERPOSITION
             MENUITEM "Hit boxes",                   ID_HUD_HITBOXES
         END
         MENUITEM SEPARATOR
-        MENUITEM "ƒ`[ƒgƒR[ƒh... (&C)",              ID_INSERT_CHEATS
+        MENUITEM "ãƒãƒ¼ãƒˆã‚³ãƒ¼ãƒ‰... (&C)",              ID_INSERT_CHEATS
     END
     POPUP "Debug (&D)"
     BEGIN
         POPUP "Script (&S)"
         BEGIN
-            MENUITEM "ƒL[“ü—ÍƒeƒXƒg",                     ID_SCRIPT_001
-            MENUITEM "ƒeƒNƒXƒ`ƒƒ•`‰æƒeƒXƒg",                  ID_SCRIPT_002
+            MENUITEM "ã‚­ãƒ¼å…¥åŠ›ãƒ†ã‚¹ãƒˆ",                     ID_SCRIPT_001
+            MENUITEM "ãƒ†ã‚¯ã‚¹ãƒãƒ£æç”»ãƒ†ã‚¹ãƒˆ",                  ID_SCRIPT_002
             MENUITEM "NES Pulse 1 Test",                 ID_SCRIPT_NES_PULSE
             MENUITEM "FamiStudio Song Test",              ID_SCRIPT_FAMISTUDIO
             MENUITEM "FamiStudio Test - Wily Stage 1",    ID_SCRIPT_FAMISTUDIO_WILY
-            MENUITEM "ƒXƒvƒ‰ƒCƒgƒXƒNƒ[ƒ‹ƒTƒ“ƒvƒ‹",              ID_SCRIPT_004
-            MENUITEM "‹^Ž—ƒŠƒT[ƒWƒ…ƒeƒXƒg",                  ID_SCRIPT_005
+            MENUITEM "APU Voice Priority Test",         ID_SCRIPT_APU_PREEMPTION
+            MENUITEM "ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ã‚µãƒ³ãƒ—ãƒ«",              ID_SCRIPT_004
+            MENUITEM "ç–‘ä¼¼ãƒªã‚µãƒ¼ã‚¸ãƒ¥ãƒ†ã‚¹ãƒˆ",                  ID_SCRIPT_005
         END
         MENUITEM SEPARATOR
         MENUITEM "Memory Watch... (&M)",        ID_DEBUG_MEMORYWATCH, GRAYED
         MENUITEM "Sprite/BG Viewer... (&G)",    ID_DEBUG_SPRITEBGVIEWER, GRAYED
     END
-    POPUP "ƒwƒ‹ƒv (&H)"
+    POPUP "ãƒ˜ãƒ«ãƒ— (&H)"
     BEGIN
-        MENUITEM "‚±‚ÌƒAƒvƒŠ‚É‚Â‚¢‚Ä (&A)",              ID_ABOUT_IT
+        MENUITEM "ã“ã®ã‚¢ãƒ—ãƒªã«ã¤ã„ã¦ (&A)",              ID_ABOUT_IT
     END
 END
 
@@ -189,7 +190,7 @@ END
 // remains consistent on all systems.
 IDI_WNDICON             ICON                    "mm2hack.ico"
 
-#endif    // “ú–{Œê (“ú–{) resources
+#endif    // æ—¥æœ¬èªž (æ—¥æœ¬) resources
 /////////////////////////////////////////////////////////////////////////////
 
 
