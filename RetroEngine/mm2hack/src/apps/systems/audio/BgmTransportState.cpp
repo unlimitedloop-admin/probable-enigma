@@ -14,6 +14,7 @@ namespace mm2hack::apps::systems::audio
     namespace
     {
         constexpr std::uint16_t kBgmTransportStateVersion = 1;
+        constexpr std::uint16_t kFamiStudioTransportStateVersion = 2;
     }
 
     bool BgmVoiceTransportState::IsValid() const noexcept
@@ -29,7 +30,7 @@ namespace mm2hack::apps::systems::audio
         {
             return false;
         }
-        if (!writer.WriteU16(kBgmTransportStateVersion) ||
+        if (!writer.WriteU16(fami_studio_sample ? kFamiStudioTransportStateVersion : kBgmTransportStateVersion) ||
             !writer.WriteWString(
                 track_name, static_cast<std::uint16_t>(kMaxTrackNameLength)) ||
             !writer.WriteU8(static_cast<std::uint8_t>(playback_status)) ||
@@ -52,7 +53,10 @@ namespace mm2hack::apps::systems::audio
             writer.WriteBool(is_fading) &&
             writer.WriteI32(fade_target) &&
             writer.WriteI32(fade_step) &&
-            writer.WriteI32(fade_frames_remaining);
+            writer.WriteI32(fade_frames_remaining) &&
+            (!fami_studio_sample ||
+                (writer.WriteU64(static_cast<std::uint64_t>(*fami_studio_sample)) &&
+                    writer.WriteI32(fami_studio_fade_total)));
     }
 
     bool BgmTransportState::Load(core::save::StateReader& reader)
@@ -61,7 +65,8 @@ namespace mm2hack::apps::systems::audio
         std::uint16_t version{};
         std::uint8_t playback_status_value{};
         std::uint8_t voice_count{};
-        if (!reader.ReadU16(version) || version != kBgmTransportStateVersion ||
+        if (!reader.ReadU16(version) ||
+            (version != kBgmTransportStateVersion && version != kFamiStudioTransportStateVersion) ||
             !reader.ReadWString(
                 loaded.track_name, static_cast<std::uint16_t>(kMaxTrackNameLength)) ||
             !reader.ReadU8(playback_status_value) ||
@@ -94,11 +99,21 @@ namespace mm2hack::apps::systems::audio
             !reader.ReadBool(loaded.is_fading) ||
             !reader.ReadI32(loaded.fade_target) ||
             !reader.ReadI32(loaded.fade_step) ||
-            !reader.ReadI32(loaded.fade_frames_remaining) ||
-            !loaded.IsValid())
+            !reader.ReadI32(loaded.fade_frames_remaining))
         {
             return false;
         }
+
+        if (version == kFamiStudioTransportStateVersion)
+        {
+            std::uint64_t sample{};
+            if (!reader.ReadU64(sample) ||
+                sample > static_cast<std::uint64_t>((std::numeric_limits<std::int64_t>::max)()) ||
+                !reader.ReadI32(loaded.fami_studio_fade_total))
+                return false;
+            loaded.fami_studio_sample = static_cast<std::int64_t>(sample);
+        }
+        if (!loaded.IsValid()) return false;
 
         *this = std::move(loaded);
         return true;
@@ -122,18 +137,27 @@ namespace mm2hack::apps::systems::audio
 
         if (playback_status == BgmPlaybackStatus::Stopped)
         {
-            return track_name.empty() && voices.empty() && !is_fading;
+            return track_name.empty() && voices.empty() && !is_fading &&
+                !fami_studio_sample && fami_studio_fade_total == 0;
         }
         if (playback_status != BgmPlaybackStatus::Playing &&
             playback_status != BgmPlaybackStatus::Paused)
         {
             return false;
         }
-        if (track_name.empty() || track_name.size() > kMaxTrackNameLength ||
-            voices.empty() || voices.size() > kApuVoiceCount)
+        if (track_name.empty() || track_name.size() > kMaxTrackNameLength)
         {
             return false;
         }
+        if (fami_studio_sample)
+        {
+            return *fami_studio_sample >= 0 && voices.empty() && loop_start_seconds == 0.0 &&
+                loop_end_seconds == 0.0 && fade_target == 0 && fade_step == 0 &&
+                fami_studio_fade_total >= fade_frames_remaining &&
+                fami_studio_fade_total <= kMaxFadeFrames && (is_fading || fami_studio_fade_total == 0);
+        }
+        if (voices.empty() || voices.size() > kApuVoiceCount || fami_studio_fade_total != 0)
+            return false;
 
         std::array<bool, kApuVoiceCount> occupied{};
         for (const auto& voice_state : voices)

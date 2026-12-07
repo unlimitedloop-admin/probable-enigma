@@ -334,8 +334,8 @@ namespace mm2hack::apps::scenes
         _nextScene = SceneID::None;
         _nextParams = {};
         _fader.RestoreInteractive(*_resource);
-        return audio.RestoreBgmState(state.bgm) &&
-            audio.RestoreSeState(state.se);
+        return audio.RestoreSeState(state.se) &&
+            audio.RestoreBgmState(state.bgm);
     }
 
     void DemoStage2::onEnter_(const Parameters& params)

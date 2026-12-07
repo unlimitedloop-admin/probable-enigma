@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,8 @@ namespace mm2hack::apps::systems::audio
         int fade_target = 0;
         int fade_step = 0;
         int fade_frames_remaining = 0;
+        std::optional<std::int64_t> fami_studio_sample;
+        int fami_studio_fade_total = 0;
 
         /// Serializes a versioned logical snapshot without backend handles.
         bool Save(core::save::StateWriter& writer) const;

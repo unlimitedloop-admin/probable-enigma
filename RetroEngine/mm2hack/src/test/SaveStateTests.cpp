@@ -33,6 +33,7 @@
 #include "apps/systems/audio/ApuVoiceArbiter.h"
 #include "apps/systems/audio/AudioConfigLoader.h"
 #include "apps/systems/audio/AudioInitializer.h"
+#include "apps/systems/audio/AudioManager.h"
 #include "apps/systems/audio/BgmManager.h"
 #include "apps/systems/audio/BgmTransportState.h"
 #include "apps/systems/audio/ChannelManager.h"
@@ -1104,6 +1105,8 @@ namespace mm2hack::test
                 left.fade_target != right.fade_target ||
                 left.fade_step != right.fade_step ||
                 left.fade_frames_remaining != right.fade_frames_remaining ||
+                left.fami_studio_sample != right.fami_studio_sample ||
+                left.fami_studio_fade_total != right.fami_studio_fade_total ||
                 left.voices.size() != right.voices.size())
             {
                 return false;
@@ -1763,6 +1766,131 @@ namespace mm2hack::test
                         se.Update();
                         if (result == 0 && !se.IsVoiceOwnedBySe(ApuVoice::Pulse2))
                             result = 16;
+                    }
+                }
+            }
+        }
+        if (result == 0)
+        {
+            using apps::systems::audio::AudioInitializer;
+            AudioConfigLoader config;
+            ChannelManager channels;
+            BgmManager bgm(channels);
+            SeManager se;
+            if (!config.LoadFromFile(L"assets/sounds/properties/DemoStage2SoundProperty.json") ||
+                !AudioInitializer::InitializeAudio(config, bgm, se))
+                result = 17;
+            else
+            {
+                for (const auto& [name, effect] : config.GetSeConfigs())
+                {
+                    se.PlaySe(name);
+                    if (!effect.famiStudio || std::ranges::any_of(effect.channels, [&se](const auto& channel) {
+                        return !se.IsVoiceOwnedBySe(channel.voice);
+                    }))
+                    {
+                        result = 18;
+                        break;
+                    }
+                    se.StopSe(name);
+                }
+                if (result == 0)
+                {
+                    // A position within the original WAV charge loop (3680–4350 ms).
+                    SeTransportState old_charge{};
+                    old_charge.master_volume = 255;
+                    old_charge.continuous_instances = {
+                        { L"rock_buster_charge", SePlaybackStatus::Paused, {{ ApuVoice::Pulse2, 4300, 255 }} }
+                    };
+                    SeTransportState restored{};
+                    if (!se.RestoreState(old_charge) || !se.CaptureState(restored) ||
+                        !EqualSeTransport(old_charge, restored))
+                        result = 19;
+                    else
+                    {
+                        se.Resume();
+                        se.PlaySe(L"rock_buster_bang");
+                        se.Update();
+                        if (!se.IsVoiceOwnedBySe(ApuVoice::Pulse2) || se.IsVoiceOwnedBySe(ApuVoice::Noise))
+                            result = 20;
+                        se.PlaySe(L"be_damaged");
+                        if (!se.IsVoiceOwnedBySe(ApuVoice::Pulse2) || !se.IsVoiceOwnedBySe(ApuVoice::Noise) ||
+                            !se.CaptureState(restored) || !restored.continuous_instances.empty())
+                            result = 21;
+                    }
+                }
+            }
+        }
+        if (result == 0)
+        {
+            apps::systems::audio::AudioManager audio;
+            const std::wstring config_path = L"assets/sounds/properties/DemoStage2SoundProperty.json";
+            if (!audio.Initialize(config_path))
+                result = 22;
+            else
+            {
+                audio.PlayBgm(L"demo_stage_2_bgm");
+                for (int i = 0; i < 20; ++i)
+                {
+                    DxLib::ProcessMessage();
+                    ::Sleep(10);
+                    audio.Update();
+                }
+                audio.Pause();
+                audio.FadeOutBgm(60);
+                BgmTransportState captured{};
+                if (!audio.CaptureBgmState(captured) ||
+                    captured.playback_status != BgmPlaybackStatus::Paused ||
+                    !captured.fami_studio_sample || *captured.fami_studio_sample <= 0)
+                    result = 23;
+                else
+                {
+                    std::stringstream stream;
+                    core::save::StateWriter writer(stream);
+                    core::save::StateReader reader(stream);
+                    BgmTransportState decoded{}, restored{};
+                    if (!captured.Save(writer) || !decoded.Load(reader) ||
+                        !audio.RestoreBgmState(decoded) || !audio.CaptureBgmState(restored) ||
+                        !EqualBgmTransport(captured, restored))
+                        result = 24;
+                    else
+                    {
+                        audio.Resume();
+                        for (int i = 0; i < 10; ++i)
+                        {
+                            DxLib::ProcessMessage();
+                            ::Sleep(10);
+                            audio.Update();
+                        }
+                        if (!audio.CaptureBgmState(restored) ||
+                            restored.playback_status != BgmPlaybackStatus::Playing ||
+                            restored.fami_studio_sample <= captured.fami_studio_sample ||
+                            restored.fade_frames_remaining != 50)
+                            result = 25;
+                    }
+                }
+                if (result == 0)
+                {
+                    BgmTransportState legacy{};
+                    legacy.track_name = L"demo_stage_2_bgm";
+                    legacy.playback_status = BgmPlaybackStatus::Paused;
+                    legacy.master_volume = 255;
+                    legacy.loop_start_seconds = 11.77;
+                    legacy.loop_end_seconds = 58.49;
+                    legacy.voices = {{ ApuVoice::Pulse1, 1234, 255 }, { ApuVoice::Pulse2, 1240, 255 }};
+                    BgmTransportState migrated{};
+                    if (!audio.ValidateBgmState(legacy) || !audio.RestoreBgmState(legacy) ||
+                        !audio.CaptureBgmState(migrated) || migrated.fami_studio_sample != 59232 ||
+                        migrated.playback_status != BgmPlaybackStatus::Paused)
+                        result = 26;
+                    else
+                    {
+                        auto invalid = migrated;
+                        invalid.fami_studio_sample = 1'000'000'000;
+                        BgmTransportState unchanged{};
+                        if (audio.RestoreBgmState(invalid) || !audio.CaptureBgmState(unchanged) ||
+                            !EqualBgmTransport(migrated, unchanged))
+                            result = 27;
                     }
                 }
             }
