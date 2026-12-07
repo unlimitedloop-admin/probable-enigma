@@ -32,11 +32,8 @@ namespace mm2hack::apps::scenes
         auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
         if (!audio.Initialize(std::wstring(L"assets\\_exams\\audio\\json\\audio_config.json")))
             return false;
-        if (_mode == Mode::FamiStudioSong)
-        {
-            audio.PlayBgm(_songId);
-            _isPlayThisTrack = true;
-        }
+        audio.PlayBgm(_songId);
+        _isPlayThisTrack = true;
         return true;
     }
 
@@ -63,54 +60,20 @@ namespace mm2hack::apps::scenes
         }
 
         auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
-        if (_mode == Mode::FamiStudioSong)
+        if (input.PressedFrames(Key16::X) == 1)
         {
-            if (input.PressedFrames(Key16::X) == 1)
-            {
-                if (audio.IsFamiStudioBgmActive())
-                {
-                    audio.StopBgm();
-                    _isPlayThisTrack = false;
-                }
-                else
-                {
-                    audio.PlayBgm(_songId);
-                    _isPlayThisTrack = true;
-                }
-            }
-            audio.Update();
-            return;
-        }
-
-        if (input.PressedFrames(Key16::START) == 1)
-        {
-            if (_isPlayThisTrack)
+            if (audio.IsFamiStudioBgmActive())
             {
                 audio.StopBgm();
                 _isPlayThisTrack = false;
             }
             else
             {
-                audio.PlayBgm(L"sample1");
+                audio.PlayBgm(_songId);
                 _isPlayThisTrack = true;
             }
         }
-
-        if (input.PressedFrames(Key16::A) == 1)
-        {
-            audio.PlaySe(L"1up");
-        }
-
-        if (input.PressedFrames(Key16::B) == 1)
-        {
-            audio.PlaySe(L"icarus_block");
-        }
-
-        // Ex. Check for input to play a specific track
-        if (_isPlayThisTrack)
-        {
-            audio.Update();
-        }
+        audio.Update();
     }
 
     void SoundTest::RenderWorld()
@@ -132,22 +95,11 @@ namespace mm2hack::apps::scenes
             return;
         }
 
-        if (_mode == Mode::NesPulse)
-        {
-            const auto white = DxLib::GetColor(255, 255, 255);
-            const auto* status = _pulseFailed ? L"Pulse 1: playback failed" :
-                _pulsePlayer >= 0 ? L"Pulse 1: playing (A4, 25% duty)" : L"Pulse 1: stopped";
-            DxLib::DrawString(20, 36, status, white);
-            DxLib::DrawString(20, 56, L"X (default: L): Toggle NES Pulse 1", white);
-            return;
-        }
-
-        // Draw any overlay elements, such as debug information or instructions
-        DxLib::DrawString(20, 36, L"Press START to toggle sample BGM", DxLib::GetColor(255, 255, 255));
-        DxLib::DrawString(20, 56, L"Press A to play '1up' sound effect", DxLib::GetColor(255, 255, 255));
-        DxLib::DrawString(20, 76, L"Press B to play 'AppearingBlock' sound effect", DxLib::GetColor(255, 255, 255));
-        DxLib::DrawString(20, 96, L"The BGM channel will be muted while a sound effect", DxLib::GetColor(255, 255, 255));
-        DxLib::DrawString(20, 116, L"that overlaps with the BGM is being played.", DxLib::GetColor(255, 255, 255));
+        const auto white = DxLib::GetColor(255, 255, 255);
+        const auto* status = _pulseFailed ? L"Pulse 1: playback failed" :
+            _pulsePlayer >= 0 ? L"Pulse 1: playing (A4, 25% duty)" : L"Pulse 1: stopped";
+        DxLib::DrawString(20, 36, status, white);
+        DxLib::DrawString(20, 56, L"X (default: L): Toggle NES Pulse 1", white);
     }
 
     void SoundTest::StartPulse()

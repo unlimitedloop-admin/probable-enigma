@@ -32,13 +32,15 @@ namespace mm2hack::apps::systems::audio
                 DxLib::DeleteSoftSoundPlayer(handle);
         }
 
-        bool Start(double gain, const std::array<bool, kApuVoiceCount>& muted)
+        bool Start(double gain, const std::array<bool, kApuVoiceCount>& muted,
+            const std::array<bool, kApuVoiceCount>& owned)
         {
             handle = DxLib::MakeSoftSoundPlayerCustom(1, 16, nes::sampleRate);
-            return handle >= 0 && Queue(gain, muted) && DxLib::StartSoftSoundPlayer(handle) == 0;
+            return handle >= 0 && Queue(gain, muted, owned) && DxLib::StartSoftSoundPlayer(handle) == 0;
         }
 
-        bool Queue(double gain, const std::array<bool, kApuVoiceCount>& muted)
+        bool Queue(double gain, const std::array<bool, kApuVoiceCount>& muted,
+            const std::array<bool, kApuVoiceCount>& owned)
         {
             constexpr int targetSamples = nes::sampleRate * 80 / 1000;
             int buffered = 0;
@@ -49,7 +51,7 @@ namespace mm2hack::apps::systems::audio
 
             std::array<std::int16_t, targetSamples> pcm;
             for (int i = 0; i < needed; ++i)
-                pcm[i] = static_cast<std::int16_t>(std::lround(mix.nextSample(muted) * gain));
+                pcm[i] = static_cast<std::int16_t>(std::lround(mix.nextSample(muted, owned) * gain));
             return DxLib::AddDirectDataSoftSoundPlayer(handle, pcm.data(), needed) == 0;
         }
 
@@ -98,12 +100,14 @@ namespace mm2hack::apps::systems::audio
             try
             {
                 auto song = nes::load(source.file, source.song);
+                if (song.loop < 0)
+                    throw std::runtime_error("FamiStudio BGM requires a loop point");
                 if (std::ranges::none_of(song.channels, [](const auto& channel) {
                     return !channel.instances.empty();
                 }))
                     throw std::runtime_error("Song has no NES APU pattern instances");
                 auto next = std::make_unique<FamiStudioPlayer>(std::move(song));
-                if (!next->Start(famiStudioGain_(), famiStudioMutedVoices_()))
+                if (!next->Start(famiStudioGain_(), famiStudioMutedVoices_(), seOwnedVoices_()))
                     throw std::runtime_error("Could not start the PCM stream");
                 _bgmManager.Stop();
                 _famiStudioPlayer = std::move(next);
@@ -146,6 +150,8 @@ namespace mm2hack::apps::systems::audio
     void AudioManager::PlaySe(const std::wstring& name)
     {
         _seManager.PlaySe(name);
+        if (_famiStudioPlayer)
+            _famiStudioPlayer->mix.interrupt(seOwnedVoices_());
     }
 
     void AudioManager::StopSe(const std::wstring& name)
@@ -277,7 +283,7 @@ namespace mm2hack::apps::systems::audio
                 }
                 gain *= static_cast<double>(player.fadeRemaining) / player.fadeTotal;
             }
-            if (!player.Queue(gain, famiStudioMutedVoices_()))
+            if (!player.Queue(gain, famiStudioMutedVoices_(), seOwnedVoices_()))
             {
                 utils::debug_log(L"FamiStudio BGM: PCM queue failed");
                 _famiStudioPlayer.reset();
@@ -306,8 +312,18 @@ namespace mm2hack::apps::systems::audio
     {
         std::array<bool, kApuVoiceCount> muted{};
         for (std::size_t i = 0; i < muted.size(); ++i)
+        {
             muted[i] = _mutedChannels.contains({SoundChip::APU, static_cast<int>(i)});
+        }
         return muted;
+    }
+
+    std::array<bool, kApuVoiceCount> AudioManager::seOwnedVoices_() const
+    {
+        std::array<bool, kApuVoiceCount> owned{};
+        for (std::size_t i = 0; i < owned.size(); ++i)
+            owned[i] = _seManager.IsVoiceOwnedBySe(static_cast<ApuVoice>(i));
+        return owned;
     }
 
     int AudioManager::toDxVolume_(int uiVolume)

@@ -156,10 +156,10 @@ namespace mm2hack::apps::systems::audio::nes
                 song.loop = number(fields, "LoopPoint", -1);
                 const int noteLength = number(fields, "NoteLength");
                 const int patternLength = number(fields, "PatternLength");
-                if (song.slots <= 0 || song.slots > 256 || song.loop < 0 || song.loop >= song.slots ||
+                if (song.slots <= 0 || song.slots > 256 || song.loop < -1 || song.loop >= song.slots ||
                     noteLength <= 0 || noteLength > 60 || patternLength <= 0 || patternLength > 256 ||
                     number(fields, "Groove") != noteLength)
-                    throw std::runtime_error("Expected a looped song with a constant groove");
+                    throw std::runtime_error("Expected an APU song with a constant groove");
                 song.slotFrames.assign(song.slots, noteLength * patternLength);
             } else if (song.slots == 0) {
                 continue;
@@ -238,6 +238,7 @@ namespace mm2hack::apps::systems::audio::nes
         int volume = 0;
         int duty = 0;
         bool attack = false;
+        bool noteOn = false;
     };
 
     inline int noteTimer(int pitch)
@@ -262,6 +263,7 @@ namespace mm2hack::apps::systems::audio::nes
         int slideOffset = 0;
         int slideStep = 0;
         bool attack = false;
+        bool noteOn = false;
 
         void apply(const Song& song, const Fields& event, std::int64_t frame, ApuVoice voice)
         {
@@ -290,6 +292,7 @@ namespace mm2hack::apps::systems::audio::nes
                 return;
             }
             attack = frame > until || !event.contains("Attack") || event.at("Attack") != "False";
+            noteOn = true;
             note = semitone(event.at("Value"));
             const int duration = number(event, "Duration", 1);
             const int release = number(event, "Release");
@@ -322,6 +325,7 @@ namespace mm2hack::apps::systems::audio::nes
         {
             VoiceFrame result;
             result.attack = std::exchange(attack, false);
+            result.noteOn = std::exchange(noteOn, false);
             if (frame >= until)
                 return result;
             if (frame == releaseAt)
@@ -398,6 +402,7 @@ namespace mm2hack::apps::systems::audio::nes
 
         VoiceFrame nextFrame()
         {
+            if (_slot == _song.slots) return {};
             const auto [begin, end] = _events[_slot].equal_range(_row);
             if (_voice == ApuVoice::Dpcm)
             {
@@ -420,17 +425,35 @@ namespace mm2hack::apps::systems::audio::nes
             if (++_row == _song.slotFrames[_slot])
             {
                 _row = 0;
-                if (++_slot == _song.slots)
+                if (++_slot == _song.slots && _song.loop >= 0)
                     _slot = _song.loop;
             }
             return _state;
         }
 
-        int nextLevel()
+        void interrupt() { _waitForNote = true; }
+
+        int nextLevel(bool seOwnsVoice = false)
         {
+            if (seOwnsVoice) interrupt();
             if (_samplesLeft == 0)
+            {
+                if (_slot == _song.slots) return 0;
                 nextFrame();
+                if (!seOwnsVoice && _state.noteOn)
+                    _waitForNote = false;
+            }
             --_samplesLeft;
+            const int level = oscillatorLevel();
+            return _waitForNote ? 0 : level;
+        }
+
+        int slot() const { return _slot; }
+        int row() const { return _row; }
+
+    private:
+        int oscillatorLevel()
+        {
             if (_voice == ApuVoice::Triangle)
                 return _triangle.nextLevel(_state.timer);
             if (_voice == ApuVoice::Noise)
@@ -440,10 +463,6 @@ namespace mm2hack::apps::systems::audio::nes
             return _oscillator.nextLevel(_state.timer, _state.volume, _state.duty);
         }
 
-        int slot() const { return _slot; }
-        int row() const { return _row; }
-
-    private:
         void applyDpcm(const Fields& event, std::int64_t frame)
         {
             const int counter = number(event, "DeltaCounter", -1);
@@ -467,6 +486,7 @@ namespace mm2hack::apps::systems::audio::nes
             _dpcmUntil = frame + number(event, "Duration", 1);
             _state.timer = mapping.pitch;
             _state.attack = true;
+            _state.noteOn = true;
         }
 
         const Song& _song;
@@ -483,6 +503,7 @@ namespace mm2hack::apps::systems::audio::nes
         int _slot = 0;
         int _row = 0;
         int _samplesLeft = 0;
+        bool _waitForNote = false;
     };
 
     class ApuMix
@@ -492,13 +513,23 @@ namespace mm2hack::apps::systems::audio::nes
             : _square1(song, ApuVoice::Pulse1), _square2(song, ApuVoice::Pulse2),
               _triangle(song, ApuVoice::Triangle), _noise(song, ApuVoice::Noise), _dpcm(song, ApuVoice::Dpcm) {}
 
-        std::int16_t nextSample(const std::array<bool, kApuVoiceCount>& muted)
+        void interrupt(const std::array<bool, kApuVoiceCount>& owned)
         {
-            const int square1 = _square1.nextLevel();
-            const int square2 = _square2.nextLevel();
-            const int triangle = _triangle.nextLevel();
-            const int noise = _noise.nextLevel();
-            const int dpcm = _dpcm.nextLevel();
+            if (owned[0]) _square1.interrupt();
+            if (owned[1]) _square2.interrupt();
+            if (owned[2]) _triangle.interrupt();
+            if (owned[3]) _noise.interrupt();
+            if (owned[4]) _dpcm.interrupt();
+        }
+
+        std::int16_t nextSample(const std::array<bool, kApuVoiceCount>& muted,
+            const std::array<bool, kApuVoiceCount>& owned = {})
+        {
+            const int square1 = _square1.nextLevel(owned[0]);
+            const int square2 = _square2.nextLevel(owned[1]);
+            const int triangle = _triangle.nextLevel(owned[2]);
+            const int noise = _noise.nextLevel(owned[3]);
+            const int dpcm = _dpcm.nextLevel(owned[4]);
             return _dac.sample((muted[0] ? 0 : square1) + (muted[1] ? 0 : square2),
                 muted[2] ? 0 : triangle, muted[3] ? 0 : noise, muted[4] ? 0 : dpcm);
         }

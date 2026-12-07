@@ -163,7 +163,6 @@ BEGIN
         BEGIN
             MENUITEM "キー入力テスト",                     ID_SCRIPT_001
             MENUITEM "テクスチャ描画テスト",                  ID_SCRIPT_002
-            MENUITEM "オーディオテスト",                    ID_SCRIPT_003
             MENUITEM "NES Pulse 1 Test",                 ID_SCRIPT_NES_PULSE
             MENUITEM "FamiStudio Song Test",              ID_SCRIPT_FAMISTUDIO
             MENUITEM "FamiStudio Test - Wily Stage 1",    ID_SCRIPT_FAMISTUDIO_WILY

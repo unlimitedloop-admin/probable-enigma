@@ -108,6 +108,7 @@ namespace mm2hack::apps::systems::audio
         struct FamiStudioPlayer;
         double famiStudioGain_() const;
         std::array<bool, kApuVoiceCount> famiStudioMutedVoices_() const;
+        std::array<bool, kApuVoiceCount> seOwnedVoices_() const;
         int toDxVolume_(int uiVolume);  // Convert volume from 0-100 range to 0-255 range used by the audio system
 
     private:

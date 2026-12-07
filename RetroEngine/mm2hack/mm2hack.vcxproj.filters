@@ -156,7 +156,10 @@
   <ItemGroup>
     <None Include="mm2hack.props" />
     <None Include="mm2hack.env" />
-    <None Include="src\resources\exams\bg\SAMPLESTAGE1.bin" />
+    <None Include="assets\BGs\stages\demo1\SAMPLESTAGE1.bin" />
+    <None Include="assets\BGs\stages\demo2\SAMPLESTAGE2.bin" />
+    <None Include="assets\BGs\stages\demo2\SAMPLESTAGE2.def" />
+    <None Include="assets\BGs\stages\shared\DEMOSTAGE2_N0_ALL_PATTERN.json" />
     <None Include="src\config\AssetsPortfolio.def" />
     <None Include="assets\exams\bg\demostage1tiles.json" />
     <None Include="src\config\PropertiesPortfolio.def" />
@@ -431,6 +434,7 @@
     <Image Include="mm2hack.ico" />
     <Image Include="src\resources\exams\bg\default-windowsize-picture.png" />
     <Image Include="src\resources\exams\bg\demostage1tiles.png" />
+    <Image Include="assets\BGs\stages\shared\DEMOSTAGE2_N0_ALL_PATTERN.png" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="assets\system\nes_palette.txt" />

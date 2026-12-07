@@ -9,6 +9,11 @@ using namespace mm2hack::apps::systems::audio::nes;
 using mm2hack::apps::systems::audio::ApuVoice;
 using mm2hack::apps::systems::audio::ToIndex;
 
+int renderFrames(const Song& song)
+{
+    return song.frames() + (song.loop >= 0 ? song.frames(song.loop) : 0);
+}
+
 void writeLittleEndian(std::ostream& out, std::uint32_t value, int bytes)
 {
     for (int i = 0; i < bytes; ++i)
@@ -36,7 +41,7 @@ void writeWaveHeader(std::ostream& wav, std::int64_t samples)
 
 void render(const Song& song, ApuVoice voice, const std::filesystem::path& folder)
 {
-    const auto frames = song.frames() + song.frames(song.loop);
+    const auto frames = renderFrames(song);
     const auto name = std::string(channelNames[ToIndex(voice)]);
     std::ofstream wav(folder / (name + ".wav"), std::ios::binary);
     std::ofstream trace(folder / (name + ".csv"));
@@ -71,7 +76,7 @@ void render(const Song& song, ApuVoice voice, const std::filesystem::path& folde
 
 void renderMix(const Song& song, const std::filesystem::path& folder)
 {
-    const auto samples = sampleAt(song.frames() + song.frames(song.loop));
+    const auto samples = sampleAt(renderFrames(song));
     std::ofstream wav(folder / "Mix.wav", std::ios::binary);
     if (!wav) throw std::runtime_error("Cannot open mix WAV output");
     writeWaveHeader(wav, samples);

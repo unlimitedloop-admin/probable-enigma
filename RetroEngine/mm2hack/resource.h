@@ -35,7 +35,6 @@
 #define ID_MENU_GRAPHICS_SETTINGS       40029
 #define ID_MENU_SOUND_SETTINGS          40030
 #define ID_MENU_GAMEPAD_SETTINGS        40031
-#define ID_SCRIPT_003                   40032
 #define ID_HUD_FPS                      40033
 #define ID_INSERT_CHEATS                40034
 #define ID_HUD_FRAMECOUNTER             40035

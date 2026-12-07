@@ -44,3 +44,45 @@ PCM出力はDxLibを継続する。現状のDebugテストで標準APUの5声を
 - [ ] Namcot 106/163。FamiStudioのN163として、波形データと使用チャンネル数を読み込み、複数の波形チャンネルを標準APUと同期して再生する。
 
 Sunsoft FME-7（FamiStudioのSunsoft S5B）は対応範囲外。 [FamiStudioの拡張音源仕様](https://famistudio.org/doc/expansion/)
+
+## SoundPropertyのTXT移行案
+
+`DemoStage2SoundProperty.json` と `BackdoorMenuSoundProperty.json` の既存IDを使う。BGMとSEは共通の `source`、`file`、`song` で楽曲を指定する。`file` はゲームの作業ディレクトリからの相対パス、`song` はTXT内の `Song Name` と一致させる。以下は移行後の記述例。
+
+```json
+{
+  "bgm": {
+    "demo_stage_2_bgm": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/BGMs/R3_dr_wily_stage_1.txt",
+      "song": "Rockman 3 - Dr. Wily Stage 1"
+    }
+  },
+  "se": {
+    "landing_thump": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/Landing_SE.txt",
+      "song": "LandingSE",
+      "channels": [
+        { "voice": "pulse2", "priority": 0 }
+      ]
+    },
+    "rock_buster_charge": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/ExBusterCharge_SE.txt",
+      "song": "ExBusterCharge",
+      "channels": [
+        { "voice": "pulse2", "priority": 2 }
+      ],
+      "restore_policy": "continuous"
+    }
+  }
+}
+```
+
+- 音色・発音する声部・ループ位置はTXTから取得する。空のパターンを配置している声部は占有しない。SEで使用する声部はまとめて確保し、BGMは割り込み中も演奏位置を進める。SE終了後、割り込まれたBGM声部は次の `Value="音階"` のフレームで復帰する。音量やピッチだけの行では復帰しない。ほかの声部は通常どおり演奏する。
+- SEの優先度は既存形式の `se.<id>.channels[].priority` を維持する。各要素の `voice` はTXTの発音チャンネルに対応させ、0（低）・1（通常）・2（高）を設定できる。TXT版の `file` と `song` は効果音IDの直下で指定する。
+- `LoopPoint=-1` はワンショットとし、曲末で終了する。`restore_policy` の既定は `transient`。チャージ音はTXTのループと `continuous` を組み合わせ、セーブ復元の対象にする。
+- `plink_ring` の移行先は `assets/sounds/SoundEffects/Plink_SE.txt` の `Plink_SE`。TXTはSquare2で発音する。Debugの旧オーディオテストと専用のサンプルWAVは撤去済み。
+- 旧WAV版と声部が変わる例がある。`rock_buster_bang` はSquare2とNoise、`enemy_small_explosion` は `Boom_SE` を使う場合はSquare2とNoiseを占有する。切り替え時に効果音の割り込みを確認する。
+- TXTのワンショットはオフラインで生成できる。TXT BGMは既存SEが占有する声部をPCM補充時にミュートし、演奏位置を進める。実ゲームのSoundPropertyを切り替える前に、TXT SEのゲーム内再生とBGM・継続SEのセーブ復元を実装・検証する。

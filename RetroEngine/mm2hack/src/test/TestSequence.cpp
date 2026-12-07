@@ -23,9 +23,6 @@ namespace mm2hack::apps::sequence
         case 2:
             _driver = std::make_unique<scenes::DrawGraph>();
             break;
-        case 3:
-            _driver = std::make_unique<scenes::SoundTest>();
-            break;
         case 4:
             _driver = std::make_unique<scenes::OuterSpaceBG>();
             break;
