@@ -30,6 +30,7 @@
 #include "apps/scenes/phases/IStageScript.h"
 #include "apps/scenes/SceneChangeMediator.h"
 #include "apps/world/entity/enemy/lists/EnemyLists.h"
+#include "apps/world/session/PlayerSession.h"
 #include "apps/world/stage/StagePlacement.h"
 #include "core/assembly/StateProvider.h"
 

@@ -3,15 +3,19 @@
 #include "AudioManager.h"
 
 #include <array>
+#include <cmath>
 #include <exception>
+#include <stdexcept>
 #include <string_view>
 
 #include "ApuVoice.h"
+#include "AudioConfigLoader.h"
 #include "AudioInitializer.h"
 #include "BgmTransportState.h"
 #include "ChannelManager.h"
-#include "FamiStudioApuTrack.h"
 #include "config/SoundConfig.h"
+#include "FamiStudioApuTrack.h"
+#include "NesApuOscillators.h"
 #include "SeTransportState.h"
 #include "SoundChannel.h"
 #include "utils/output_debug.h"
@@ -49,7 +53,7 @@ namespace mm2hack::apps::systems::audio
             const int needed = targetSamples - (queued + buffered);
             if (needed <= 0) return true;
 
-            std::array<std::int16_t, targetSamples> pcm;
+            std::array<std::int16_t, targetSamples> pcm{};
             for (int i = 0; i < needed; ++i)
                 pcm[i] = static_cast<std::int16_t>(std::lround(mix.nextSample(muted, owned) * gain));
             return DxLib::AddDirectDataSoftSoundPlayer(handle, pcm.data(), needed) == 0;
