@@ -32,6 +32,7 @@
 #include "apps/systems/audio/ApuVoice.h"
 #include "apps/systems/audio/ApuVoiceArbiter.h"
 #include "apps/systems/audio/AudioConfigLoader.h"
+#include "apps/systems/audio/AudioInitializer.h"
 #include "apps/systems/audio/BgmManager.h"
 #include "apps/systems/audio/BgmTransportState.h"
 #include "apps/systems/audio/ChannelManager.h"
@@ -179,6 +180,10 @@ namespace mm2hack::test
                 _paused = false;
                 _position_milliseconds = 0;
                 return _loaded;
+            }
+            bool LoadPcm(std::span<const std::int16_t> samples, int) override
+            {
+                return Load(!samples.empty() && samples.front() != 0 ? L"pcm" : L"");
             }
             void Play(bool loop) override
             {
@@ -1071,6 +1076,14 @@ namespace mm2hack::test
                 rejects_without_mutation(
                     R"json({"se":{"bad":{"file":"x.wav","voice":"pulse1","restore_policy":"continuous"}}})json"),
                 L"reject continuous SE without a loop range");
+            runner.Check(
+                rejects_without_mutation(
+                    R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"pulse1"}],"loop_start":1.0,"loop_end":2.0}}})json"),
+                L"reject JSON loop overrides for TXT SE");
+            runner.Check(
+                rejects_without_mutation(
+                    R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"pulse1"}],"restore_policy":"continuous"}}})json"),
+                L"reject continuous TXT SE until TXT loops are supported");
         }
 
         void AddFakeApuChannels(ChannelManager& channels)
@@ -1272,6 +1285,22 @@ namespace mm2hack::test
                 }
             }
             return true;
+        }
+
+        void TestSePcmLoadFailure(TestRunner& runner)
+        {
+            SeManager se{ []() { return std::make_unique<FakeSoundChannel>(); } };
+            const bool ready = se.LoadSe(L"existing", { L"pulse.wav", L"triangle.wav" }, {},
+                { ApuVoice::Pulse2, ApuVoice::Triangle }) &&
+                se.LoadSe(L"replacement", {}, {}, { ApuVoice::Pulse2, ApuVoice::Noise },
+                    { SePriority::High, SePriority::High }, 0.0, 0.0,
+                    SeRestorePolicy::Transient, {{1}, {0}}, 44100);
+            se.PlaySe(L"existing");
+            se.PlaySe(L"replacement");
+            se.Update();
+            runner.Check(ready && se.IsVoiceOwnedBySe(ApuVoice::Pulse2) &&
+                se.IsVoiceOwnedBySe(ApuVoice::Triangle) && !se.IsVoiceOwnedBySe(ApuVoice::Noise),
+                L"Failed second PCM load preserves the existing SE and its voices");
         }
 
         void TestSeTransportState(TestRunner& runner)
@@ -1656,6 +1685,38 @@ namespace mm2hack::test
                 if (channels.IsPlaying(0) || channels.IsPlaying(2)) result = 8;
             }
         }
+        if (result == 0)
+        {
+            using apps::systems::audio::AudioInitializer;
+            AudioConfigLoader config;
+            ChannelManager channels;
+            BgmManager bgm(channels);
+            SeManager se;
+            if (!config.LoadFromFile(L"assets/_exams/audio/json/audio_config.json") ||
+                !AudioInitializer::InitializeAudio(config, bgm, se))
+                result = 9;
+            else
+            {
+                se.PlaySe(L"hit_attack");
+                se.PlaySe(L"plink_ring");
+                if (!se.IsVoiceOwnedBySe(ApuVoice::Pulse2) || !se.IsVoiceOwnedBySe(ApuVoice::Noise))
+                    result = 10;
+                se.StopSe(L"hit_attack");
+                if (se.IsVoiceOwnedBySe(ApuVoice::Pulse2) || se.IsVoiceOwnedBySe(ApuVoice::Noise))
+                    result = 11;
+                se.PlaySe(L"plink_ring");
+                if (!se.IsVoiceOwnedBySe(ApuVoice::Pulse2))
+                    result = 12;
+                for (int i = 0; i < 100 && se.IsVoiceOwnedBySe(ApuVoice::Pulse2); ++i)
+                {
+                    DxLib::ProcessMessage();
+                    ::Sleep(10);
+                    se.Update();
+                }
+                if (se.IsVoiceOwnedBySe(ApuVoice::Pulse2))
+                    result = 13;
+            }
+        }
         DxLib::DxLib_End();
         return result;
     }
@@ -1682,6 +1743,7 @@ namespace mm2hack::test
             TestApuVoiceArbitration(runner);
             TestAudioConfiguration(runner);
             TestBgmTransportState(runner);
+            TestSePcmLoadFailure(runner);
             TestSeTransportState(runner);
             TestSaveFileEnvelope(runner);
             TestEnemyRestoreBoundaries(runner);

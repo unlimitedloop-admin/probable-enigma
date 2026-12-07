@@ -10,5 +10,22 @@
       "file": "assets/sounds/BGMs/walk_the_invisible_beta1.txt",
       "song": "Rockman 7 - walk the invisible (Work in progress)"
     }
+  },
+  "se": {
+    "plink_ring": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/Plink_SE.txt",
+      "song": "Plink_SE",
+      "channels": [{ "voice": "pulse2", "priority": 1 }]
+    },
+    "hit_attack": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/Hit_Attack_SE.txt",
+      "song": "Hit_Attack_SE",
+      "channels": [
+        { "voice": "pulse2", "priority": 2 },
+        { "voice": "noise", "priority": 2 }
+      ]
+    }
   }
 }

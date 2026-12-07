@@ -167,6 +167,7 @@ BEGIN
             MENUITEM "FamiStudio Song Test",              ID_SCRIPT_FAMISTUDIO
             MENUITEM "FamiStudio Test - Wily Stage 1",    ID_SCRIPT_FAMISTUDIO_WILY
             MENUITEM "APU Voice Priority Test",         ID_SCRIPT_APU_PREEMPTION
+            MENUITEM "FamiStudio SFX Test",            ID_SCRIPT_FAMISTUDIO_SFX
             MENUITEM "スプライトスクロールサンプル",              ID_SCRIPT_004
             MENUITEM "疑似リサージュテスト",                  ID_SCRIPT_005
         END

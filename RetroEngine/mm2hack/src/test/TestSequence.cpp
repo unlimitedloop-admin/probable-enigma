@@ -41,6 +41,9 @@ namespace mm2hack::apps::sequence
         case 9:
             _driver = std::make_unique<scenes::SoundTest>(scenes::SoundTest::Mode::ApuPreemption);
             break;
+        case 10:
+            _driver = std::make_unique<scenes::SoundTest>(scenes::SoundTest::Mode::FamiStudioSfx);
+            break;
         default:
             throw std::invalid_argument("Invalid script number");
         }

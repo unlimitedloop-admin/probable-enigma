@@ -20,7 +20,7 @@ namespace mm2hack::apps::scenes
     class SoundTest final : public ITestDriver
     {
     public:
-        enum class Mode { NesPulse, FamiStudioSong, ApuPreemption };
+        enum class Mode { NesPulse, FamiStudioSong, ApuPreemption, FamiStudioSfx };
         explicit SoundTest(Mode mode);
         SoundTest(std::wstring songId, std::wstring songTitle);
         ~SoundTest() override;

@@ -26,12 +26,15 @@ INT APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 {
     using namespace mm2hack::core;
 
-    if (std::wstring_view(lpCmdLine) == L"--state-tests")
+    std::wstring_view testOption(lpCmdLine);
+    testOption = testOption.substr(0, testOption.find_last_not_of(L" \t") + 1);
+
+    if (testOption == L"--state-tests")
     {
         return mm2hack::test::RunSaveStateTests();
     }
 
-    if (std::wstring_view(lpCmdLine) == L"--bgm-backend-tests")
+    if (testOption == L"--bgm-backend-tests")
         return mm2hack::test::RunBgmBackendTests();
 
     // Initialize the application environment.

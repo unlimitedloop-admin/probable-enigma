@@ -47,7 +47,9 @@ namespace mm2hack::apps::systems::audio
             const std::vector<SePriority> priority = {},
             double loopStart = 0.0,
             double loopEnd = 0.0,
-            SeRestorePolicy restorePolicy = SeRestorePolicy::Transient
+            SeRestorePolicy restorePolicy = SeRestorePolicy::Transient,
+            std::vector<std::vector<std::int16_t>> pcm = {},
+            int sampleRate = 0
         );
         // Play SE (search for an available channel, if none found, stop the oldest one and use it)
         void PlaySe(const std::wstring& name, int volume = -1);
@@ -90,6 +92,8 @@ namespace mm2hack::apps::systems::audio
             double loopStart = 0.0;                 // Loop start in seconds
             double loopEnd = 0.0;                   // Loop end in seconds; disabled when <= loopStart
             SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
+            std::vector<std::vector<std::int16_t>> pcm;
+            int sampleRate = 0;
         };
 
         void applyBgmOwnership_();
@@ -102,6 +106,7 @@ namespace mm2hack::apps::systems::audio
         const int MAX_VOLUME = config::SystemConfig::kAudioMaxVolume;
 
         int _masterVolume = MAX_VOLUME;
+        SoundChannelFactory _channelFactory;
         ChannelManager _seChannels;                                 // SE channels manager
         ApuVoiceArbiter _voiceArbiter;                              // Exclusive logical APU voice ownership
         std::unordered_map<std::wstring, SeData> _seData;           // Name -> SE data

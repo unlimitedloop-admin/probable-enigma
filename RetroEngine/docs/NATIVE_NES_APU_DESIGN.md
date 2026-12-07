@@ -86,6 +86,7 @@ Sunsoft FME-7（FamiStudioのSunsoft S5B）は対応範囲外。 [FamiStudioの�
 - 音色・発音する声部・ループ位置はTXTから取得する。空のパターンを配置している声部は占有しない。SEで使用する声部はまとめて確保し、BGMは割り込み中も演奏位置を進める。SE終了後、割り込まれたBGM声部は次の `Value="音階"` のフレームで復帰する。音量やピッチだけの行では復帰しない。ほかの声部は通常どおり演奏する。
 - SEの優先度は既存形式の `se.<id>.channels[].priority` を維持する。各要素の `voice` はTXTの発音チャンネルに対応させ、0（低）・1（通常）・2（高）を設定できる。TXT版の `file` と `song` は効果音IDの直下で指定する。
 - `LoopPoint=-1` はワンショットとし、曲末で終了する。`restore_policy` の既定は `transient`。チャージ音はTXTのループと `continuous` を組み合わせ、セーブ復元の対象にする。
+- TXT音源のループ位置はFamiStudioで編集してTXTに書き出す。TXT音源のJSONでは `loop_start` と `loop_end` を指定できない。WAVからの移行が完了したら、WAV用のループ区間の読み込みと適用を削除する。
 - `plink_ring` の移行先は `assets/sounds/SoundEffects/Plink_SE.txt` の `Plink_SE`。TXTはSquare2で発音する。Debugの旧オーディオテストと専用のサンプルWAVは撤去済み。
 - 旧WAV版と声部が変わる例がある。`rock_buster_bang` はSquare2とNoise、`enemy_small_explosion` は `Boom_SE` を使う場合はSquare2とNoiseを占有する。切り替え時に効果音の割り込みを確認する。
-- TXTのワンショットはオフラインで生成できる。TXT BGMは既存SEが占有する声部をPCM補充時にミュートし、演奏位置を進める。実ゲームのSoundPropertyを切り替える前に、TXT SEのゲーム内再生とBGM・継続SEのセーブ復元を実装・検証する。
+- TXTのワンショットはDebugのSoundPropertyで登録し、`PlaySe()` から再生できる。初期化時に声部別PCMを生成し、既存のSE優先度判定とDxLibのメモリサウンドを使う。TXT BGMはSEが占有する声部をPCM補充時にミュートし、演奏位置を進める。連続SEとセーブ復元、実ゲームのSoundProperty切り替えは今後の作業。

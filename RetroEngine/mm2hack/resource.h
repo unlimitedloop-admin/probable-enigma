@@ -55,13 +55,14 @@
 #define ID_SCRIPT_FAMISTUDIO            40050
 #define ID_SCRIPT_FAMISTUDIO_WILY       40051
 #define ID_SCRIPT_APU_PREEMPTION        40052
+#define ID_SCRIPT_FAMISTUDIO_SFX        40053
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        103
-#define _APS_NEXT_COMMAND_VALUE         40053
+#define _APS_NEXT_COMMAND_VALUE         40054
 #define _APS_NEXT_CONTROL_VALUE         1001
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

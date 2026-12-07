@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <string>
 
 namespace mm2hack::apps::systems::audio
@@ -31,6 +32,27 @@ namespace mm2hack::apps::systems::audio
         _wasPaused = false;
         //utils::debug_log(L"[SoundChannel] Load: path={}, handle={}", filepath, _handle);
         return _handle != -1;
+    }
+
+    bool SoundChannel::LoadPcm(std::span<const std::int16_t> samples, int sampleRate)
+    {
+        if (samples.empty()) return false;
+        const int buffer = DxLib::MakeSoftSoundCustom(1, 16, sampleRate, samples.size());
+        if (buffer < 0) return false;
+        void* destination = DxLib::GetSoftSoundDataImage(buffer);
+        int next = -1;
+        if (destination)
+        {
+            std::memcpy(destination, samples.data(), samples.size_bytes());
+            next = DxLib::LoadSoundMemFromSoftSound(buffer, 1);
+        }
+        DxLib::DeleteSoftSound(buffer);
+        if (next < 0) return false;
+        if (_handle >= 0) DxLib::DeleteSoundMem(_handle);
+        _handle = next;
+        _paused_position_milliseconds = 0;
+        _wasPaused = false;
+        return true;
     }
 
     void SoundChannel::Play(bool loop)

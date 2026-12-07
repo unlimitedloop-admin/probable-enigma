@@ -22,12 +22,12 @@ namespace mm2hack::apps::systems::audio
     }
 
     SeManager::SeManager(SoundChannelFactory channelFactory)
-        : _seChannels(0)
+        : _channelFactory(std::move(channelFactory)), _seChannels(0)
     {
-        if (!channelFactory) return;
+        if (!_channelFactory) return;
         for (std::size_t index = 0; index < kApuVoiceCount; ++index)
         {
-            std::unique_ptr<ISoundChannel> channel = channelFactory();
+            std::unique_ptr<ISoundChannel> channel = _channelFactory();
             if (!channel)
             {
                 channel = std::make_unique<SoundChannel>();
@@ -44,11 +44,18 @@ namespace mm2hack::apps::systems::audio
         const std::vector<SePriority> priority,
         double loopStart,
         double loopEnd,
-        SeRestorePolicy restorePolicy
+        SeRestorePolicy restorePolicy,
+        std::vector<std::vector<std::int16_t>> pcm,
+        int sampleRate
         )
     {
-        if (name.empty() || filepath.empty() || filepath.size() != voices.size() ||
-            (!priority.empty() && filepath.size() != priority.size()))
+        const bool generated = !pcm.empty();
+        const auto channelCount = generated ? pcm.size() : filepath.size();
+        if (name.empty() || channelCount == 0 || channelCount != voices.size() ||
+            (!priority.empty() && channelCount != priority.size()) ||
+            (generated && (!filepath.empty() || sampleRate <= 0 ||
+                loopStart != 0.0 || loopEnd != 0.0 || restorePolicy != SeRestorePolicy::Transient ||
+                std::ranges::any_of(pcm, [](const auto& samples) { return samples.empty(); }))))
         {
             return false;
         }
@@ -67,7 +74,7 @@ namespace mm2hack::apps::systems::audio
         std::vector<SePriority> priorities = priority;
         if (priorities.empty())
         {
-            priorities.assign(filepath.size(), SePriority::Normal);
+            priorities.assign(channelCount, SePriority::Normal);
         }
         if (restorePolicy == SeRestorePolicy::Continuous &&
             (loopEnd <= loopStart || loopEnd <= 0.0))
@@ -81,7 +88,9 @@ namespace mm2hack::apps::systems::audio
             std::move(priorities),
             loopStart,
             loopEnd,
-            restorePolicy
+            restorePolicy,
+            std::move(pcm),
+            sampleRate
         };
         return true;
     }
@@ -106,22 +115,30 @@ namespace mm2hack::apps::systems::audio
             claims.push_back({ se.voices[index], se.priority[index] });
         }
 
-        const ApuVoiceAcquisition acquisition = _voiceArbiter.Acquire(name, claims);
+        auto nextArbiter = _voiceArbiter;
+        const ApuVoiceAcquisition acquisition = nextArbiter.Acquire(name, claims);
         if (!acquisition.accepted) return;
 
-        stopPlaybackForOwners_(acquisition.displacedOwners);
-        _seChannels.EnsureChannelCount(static_cast<int>(kApuVoiceCount));
+        std::vector<std::unique_ptr<ISoundChannel>> preparedChannels;
+        preparedChannels.reserve(se.voices.size());
+        for (std::size_t i = 0; i < se.voices.size(); ++i)
+        {
+            auto channel = _channelFactory ? _channelFactory() : nullptr;
+            if (!channel) channel = std::make_unique<SoundChannel>();
+            const bool loaded = se.pcm.empty() ? channel->Load(se.filepaths[i]) :
+                channel->LoadPcm(se.pcm[i], se.sampleRate);
+            if (!loaded) return;
+            preparedChannels.push_back(std::move(channel));
+        }
 
-        // NOTE: We assume that each SE consists of multiple files played simultaneously on separate channels.
-        // Load and play each file, adjusting volume as needed.
-        for (std::size_t i = 0; i < se.filepaths.size(); ++i)
+        _seChannels.EnsureChannelCount(static_cast<int>(kApuVoiceCount));
+        _voiceArbiter = std::move(nextArbiter);
+        stopPlaybackForOwners_(acquisition.displacedOwners);
+
+        for (std::size_t i = 0; i < se.voices.size(); ++i)
         {
             const int chIndex = static_cast<int>(ToIndex(se.voices[i]));
-            if (!_seChannels.Load(chIndex, se.filepaths[i]))
-            {
-                StopSe(name);
-                return;
-            }
+            _seChannels.ReplaceChannel(chIndex, std::move(preparedChannels[i]));
             int baseVol = (i < se.volumes.size()) ? se.volumes[i] : MAX_VOLUME;
             _logicalVolumes[static_cast<std::size_t>(chIndex)] =
                 overrideVolume >= 0 ? std::clamp(overrideVolume, 0, MAX_VOLUME) : baseVol;

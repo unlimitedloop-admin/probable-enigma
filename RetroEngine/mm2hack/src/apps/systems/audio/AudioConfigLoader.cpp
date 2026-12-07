@@ -141,11 +141,11 @@ namespace mm2hack::apps::systems::audio
                 result.volume);
         }
 
-        bool try_parse_se_channel(const json& source, SeChannelConfig& result)
+        bool try_parse_se_channel(const json& source, SeChannelConfig& result, bool fromTxt = false)
         {
             int priority = static_cast<int>(SePriority::Normal);
             if (!source.is_object() ||
-                !try_read_file(source, result.file) ||
+                (fromTxt ? source.contains("file") : !try_read_file(source, result.file)) ||
                 !try_read_voice(source, result.voice) ||
                 !try_read_integer(
                     source,
@@ -168,24 +168,25 @@ namespace mm2hack::apps::systems::audio
             return true;
         }
 
+        bool try_read_famistudio_source(const json& source, std::optional<FamiStudioSource>& result)
+        {
+            FamiStudioSource track;
+            const auto song = source.find("song");
+            if (source.at("source") != "famistudio_txt" || song == source.end() ||
+                !song->is_string() || source.contains("loop_start") || source.contains("loop_end") ||
+                !try_read_file(source, track.file))
+                return false;
+            track.song = song->get<std::string>();
+            if (track.song.empty()) return false;
+            result = std::move(track);
+            return true;
+        }
+
         bool try_parse_bgm(const json& source, BgmConfig& result)
         {
             if (!source.is_object()) return false;
-            if (const auto type = source.find("source"); type != source.end())
-            {
-                if (*type != "famistudio_txt" || source.contains("channels") ||
-                    source.contains("loop_start") || source.contains("loop_end"))
-                    return false;
-                FamiStudioBgmSource track;
-                const auto song = source.find("song");
-                if (song == source.end() || !song->is_string() ||
-                    !try_read_file(source, track.file))
-                    return false;
-                track.song = song->get<std::string>();
-                if (track.song.empty()) return false;
-                result.famiStudio = std::move(track);
-                return true;
-            }
+            if (source.contains("source"))
+                return !source.contains("channels") && try_read_famistudio_source(source, result.famiStudio);
             const auto channels = source.find("channels");
             if (channels == source.end() || !channels->is_array() || channels->empty())
             {
@@ -206,6 +207,9 @@ namespace mm2hack::apps::systems::audio
         bool try_parse_se(const json& source, SeConfig& result)
         {
             if (!source.is_object()) return false;
+            const bool fromTxt = source.contains("source");
+            if (fromTxt && !try_read_famistudio_source(source, result.famiStudio))
+                return false;
             const auto channels = source.find("channels");
             if (channels != source.end())
             {
@@ -213,20 +217,27 @@ namespace mm2hack::apps::systems::audio
                 for (const auto& channel_json : *channels)
                 {
                     SeChannelConfig channel{};
-                    if (!try_parse_se_channel(channel_json, channel)) return false;
+                    if (!try_parse_se_channel(channel_json, channel, fromTxt)) return false;
                     result.channels.push_back(std::move(channel));
                 }
             }
             else
             {
+                if (fromTxt) return false;
                 SeChannelConfig channel{};
                 if (!try_parse_se_channel(source, channel)) return false;
                 result.channels.push_back(std::move(channel));
             }
 
             if (!has_unique_voices(result.channels) ||
-                !try_read_restore_policy(source, result.restorePolicy) ||
-                !try_read_nonnegative_number(source, "loop_start", result.loopStart) ||
+                !try_read_restore_policy(source, result.restorePolicy))
+            {
+                return false;
+            }
+            if (fromTxt)
+                return result.restorePolicy == SeRestorePolicy::Transient;
+
+            if (!try_read_nonnegative_number(source, "loop_start", result.loopStart) ||
                 !try_read_nonnegative_number(source, "loop_end", result.loopEnd))
             {
                 return false;

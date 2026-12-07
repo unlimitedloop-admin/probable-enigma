@@ -35,6 +35,11 @@ namespace mm2hack::apps::systems::audio
         _channels[channelIndex]->Play(loop);
     }
 
+    void ChannelManager::ReplaceChannel(int channelIndex, std::unique_ptr<ISoundChannel> channel)
+    {
+        _channels.at(channelIndex) = std::move(channel);
+    }
+
     void ChannelManager::Stop(int channelIndex)
     {
         if (channelIndex < 0 || channelIndex >= GetChannelCount()) return;

@@ -29,7 +29,7 @@ namespace mm2hack::apps::systems::audio
         ApuVoice voice = ApuVoice::Pulse1;
     };
 
-    struct FamiStudioBgmSource
+    struct FamiStudioSource
     {
         std::wstring file;
         std::string song;
@@ -40,7 +40,7 @@ namespace mm2hack::apps::systems::audio
         std::vector<BgmChannelConfig> channels;
         double loopStart = 0.0;
         double loopEnd = 0.0;
-        std::optional<FamiStudioBgmSource> famiStudio;
+        std::optional<FamiStudioSource> famiStudio;
     };
 
     struct SeChannelConfig
@@ -58,6 +58,7 @@ namespace mm2hack::apps::systems::audio
         double loopStart = 0.0;
         double loopEnd = 0.0;
         SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
+        std::optional<FamiStudioSource> famiStudio;
     };
 
     // Audio configuration loader that reads BGM and SE configurations from a JSON file

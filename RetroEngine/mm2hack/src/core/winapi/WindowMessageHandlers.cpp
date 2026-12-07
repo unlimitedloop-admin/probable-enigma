@@ -401,6 +401,10 @@ namespace mm2hack::core::winapi
             seq.StartTestSequence(9);
             setGameState(GameState::Running);
             break;
+        case ID_SCRIPT_FAMISTUDIO_SFX:
+            seq.StartTestSequence(10);
+            setGameState(GameState::Running);
+            break;
 
         default:
             break;

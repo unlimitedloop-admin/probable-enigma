@@ -89,7 +89,7 @@ namespace mm2hack::apps::scenes
 
     bool SoundTest::Initialize()
     {
-        if (_mode != Mode::FamiStudioSong)
+        if (_mode == Mode::NesPulse || _mode == Mode::ApuPreemption)
         {
             StartPulse();
             return true;
@@ -99,6 +99,8 @@ namespace mm2hack::apps::scenes
         auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
         if (!audio.Initialize(std::wstring(L"assets\\_exams\\audio\\json\\audio_config.json")))
             return false;
+        if (_mode == Mode::FamiStudioSfx)
+            return true;
         audio.PlayBgm(_songId);
         _isPlayThisTrack = true;
         return true;
@@ -109,7 +111,7 @@ namespace mm2hack::apps::scenes
         using namespace core::assembly;
         // Update audio systems, handle input for playing/stopping sounds, etc.
         auto& input = runtime::GameContext::GetInstance().Input();
-        if (_mode != Mode::FamiStudioSong)
+        if (_mode == Mode::NesPulse || _mode == Mode::ApuPreemption)
         {
             if (input.PressedFrames(Key16::X) == 1)
             {
@@ -127,6 +129,15 @@ namespace mm2hack::apps::scenes
         }
 
         auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
+        if (input.PressedFrames(Key16::A) == 1)
+            audio.PlaySe(L"plink_ring");
+        if (input.PressedFrames(Key16::B) == 1)
+            audio.PlaySe(L"hit_attack");
+        if (_mode == Mode::FamiStudioSfx)
+        {
+            audio.Update();
+            return;
+        }
         if (input.PressedFrames(Key16::X) == 1)
         {
             if (audio.IsFamiStudioBgmActive())
@@ -150,6 +161,13 @@ namespace mm2hack::apps::scenes
 
     void SoundTest::RenderOverlay()
     {
+        if (_mode == Mode::FamiStudioSfx)
+        {
+            const auto white = DxLib::GetColor(255, 255, 255);
+            DxLib::DrawString(20, 36, L"FamiStudio SFX Test", white);
+            DxLib::DrawString(20, 56, L"A: Plink (SQ2) / B: Hit (SQ2 + Noise)", white);
+            return;
+        }
         if (_mode == Mode::FamiStudioSong)
         {
             const auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
@@ -159,6 +177,7 @@ namespace mm2hack::apps::scenes
             DxLib::DrawString(20, 36, _songTitle.c_str(), white);
             DxLib::DrawString(20, 56, status, white);
             DxLib::DrawString(20, 76, L"X (keyboard default: L): Toggle BGM", white);
+            DxLib::DrawString(20, 96, L"A: Plink / B: Hit", white);
             return;
         }
 
@@ -197,6 +216,12 @@ namespace mm2hack::apps::scenes
     void SoundTest::Finalize()
     {
         StopPulse();
+        if (_mode == Mode::FamiStudioSfx || _mode == Mode::FamiStudioSong)
+        {
+            auto& audio = runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
+            audio.StopSe(L"plink_ring");
+            audio.StopSe(L"hit_attack");
+        }
         if (_isPlayThisTrack)
         {
             runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager().StopBgm();
