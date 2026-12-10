@@ -375,8 +375,8 @@ namespace mm2hack::apps::systems::audio::nes
     class ApuTrack
     {
     public:
-        ApuTrack(const Song& song, ApuVoice voice)
-            : _song(song), _voice(voice), _events(song.slots)
+        ApuTrack(const Song& song, ApuVoice voice, bool preservePulsePhase = false)
+            : _song(song), _voice(voice), _preservePulsePhase(preservePulsePhase), _events(song.slots)
         {
             const auto& channel = song.channels.at(ToIndex(voice));
             for (const auto& [slot, name] : channel.instances)
@@ -419,7 +419,7 @@ namespace mm2hack::apps::systems::audio::nes
                     _sequencer.apply(_song, *it->second, _frame, _voice);
                 _state = _sequencer.tick(_frame, _voice);
             }
-            if (_state.attack)
+            if (_state.attack && !_preservePulsePhase)
                 _oscillator.resetPhase();
             _samplesLeft = static_cast<int>(sampleAt(_frame + 1) - sampleAt(_frame));
             ++_frame;
@@ -492,6 +492,7 @@ namespace mm2hack::apps::systems::audio::nes
 
         const Song& _song;
         ApuVoice _voice;
+        const bool _preservePulsePhase;
         std::vector<std::multimap<int, const Fields*>> _events;
         ToneSequencer _sequencer;
         PulseOscillator _oscillator;

@@ -33,6 +33,25 @@
       "song": "ExBusterCharge",
       "channels": [{ "voice": "pulse2", "priority": 2 }],
       "restore_policy": "continuous"
+    },
+    "terrible_scatter_reset": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/TerribleScatter_SE.txt",
+      "song": "TerribleScatter_SE",
+      "channels": [
+        { "voice": "pulse1", "priority": 2 },
+        { "voice": "pulse2", "priority": 2 }
+      ]
+    },
+    "terrible_scatter_keep": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/TerribleScatter_SE.txt",
+      "song": "TerribleScatter_SE",
+      "preserve_pulse_phase": true,
+      "channels": [
+        { "voice": "pulse1", "priority": 2 },
+        { "voice": "pulse2", "priority": 2 }
+      ]
     }
   }
 }

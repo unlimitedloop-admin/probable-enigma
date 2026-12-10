@@ -135,6 +135,13 @@ namespace mm2hack::apps::scenes
             audio.PlaySe(L"hit_attack");
         if (_mode == Mode::FamiStudioSfx)
         {
+            const bool compareReset = input.PressedFrames(Key16::LEFT) == 1;
+            const bool compareKeep = input.PressedFrames(Key16::RIGHT) == 1;
+            if (compareReset || compareKeep)
+            {
+                audio.PlaySe(compareKeep ? L"terrible_scatter_keep" : L"terrible_scatter_reset");
+                _isPlayThisTrack = false;
+            }
             if (input.PressedFrames(Key16::B) == 1)
                 _isPlayThisTrack = false;
             if (input.PressedFrames(Key16::X) == 1)
@@ -177,6 +184,7 @@ namespace mm2hack::apps::scenes
             DxLib::DrawString(20, 36, L"FamiStudio SFX Test", white);
             DxLib::DrawString(20, 56, L"A: Plink (SQ2) / B: Hit (SQ2 + Noise)", white);
             DxLib::DrawString(20, 76, L"X: Toggle charge loop (SQ2)", white);
+            DxLib::DrawString(20, 96, L"TerribleScatter: Left resets phase, Right keeps phase", white);
             return;
         }
         if (_mode == Mode::FamiStudioSong)
@@ -233,6 +241,8 @@ namespace mm2hack::apps::scenes
             audio.StopSe(L"plink_ring");
             audio.StopSe(L"hit_attack");
             audio.StopSe(L"rock_buster_charge");
+            audio.StopSe(L"terrible_scatter_reset");
+            audio.StopSe(L"terrible_scatter_keep");
         }
         if (_isPlayThisTrack)
         {

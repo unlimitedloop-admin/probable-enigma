@@ -40,7 +40,7 @@ namespace mm2hack::apps::systems::audio
                 {
                     const auto voice = static_cast<ApuVoice>(index);
                     const auto configured = std::ranges::find(voices, voice);
-                    nes::ApuTrack track(song, voice);
+                    nes::ApuTrack track(song, voice, config.preservePulsePhase);
                     nes::ApuDac dac;
                     std::vector<std::int16_t> samples(count);
                     for (auto& sample : samples)

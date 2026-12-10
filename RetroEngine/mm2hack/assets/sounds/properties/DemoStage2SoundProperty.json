@@ -97,6 +97,7 @@
             "source": "famistudio_txt",
             "file": "assets/sounds/SoundEffects/TerribleScatter_SE.txt",
             "song": "TerribleScatter_SE",
+            "preserve_pulse_phase": true,
             "channels": [
                 { "voice": "pulse1", "volume": 255, "priority": 2 },
                 { "voice": "pulse2", "volume": 255, "priority": 2 }

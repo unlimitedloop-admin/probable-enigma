@@ -166,6 +166,12 @@ namespace mm2hack::apps::systems::audio
                 if (!try_parse_se_channel(channel_json, channel)) return false;
                 result.channels.push_back(channel);
             }
+            const auto preserve = source.find("preserve_pulse_phase");
+            if (preserve != source.end())
+            {
+                if (!preserve->is_boolean()) return false;
+                result.preservePulsePhase = preserve->get<bool>();
+            }
             return has_unique_voices(result.channels) &&
                 try_read_restore_policy(source, result.restorePolicy);
         }

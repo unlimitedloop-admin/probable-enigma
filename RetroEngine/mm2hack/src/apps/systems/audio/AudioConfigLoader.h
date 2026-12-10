@@ -45,6 +45,7 @@ namespace mm2hack::apps::systems::audio
         std::vector<SeChannelConfig> channels;  // SE channels configuration
         SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
         FamiStudioSource famiStudio;
+        bool preservePulsePhase = false;
     };
 
     // Audio configuration loader that reads BGM and SE configurations from a JSON file
