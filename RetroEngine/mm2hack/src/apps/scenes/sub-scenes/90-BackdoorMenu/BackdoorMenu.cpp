@@ -146,6 +146,7 @@ namespace mm2hack::apps::scenes
                 _nextParams = {}; // safe: done before potential destruction
 
                 _mediator->RequestChange(scene, params);
+                return;
             }
         }
 
