@@ -3,26 +3,20 @@
     },
     "se": {
         "enter_ring": {
+            "source": "famistudio_txt",
+            "file": "assets/sounds/SoundEffects/Enter_SE.txt",
+            "song": "Enter_SE",
             "channels": [
-                {
-                    "file": "assets/sounds/SoundEffects/ENTER_EFFECT_N0_SE_Square1.wav",
-                    "volume": 255,
-                    "voice": "pulse1"
-                },
-                {
-                    "file": "assets/sounds/SoundEffects/ENTER_EFFECT_N0_SE_Square2.wav",
-                    "volume": 255,
-                    "voice": "pulse2"
-                }
+                { "voice": "pulse1", "volume": 255, "priority": 1 },
+                { "voice": "pulse2", "volume": 255, "priority": 1 }
             ]
         },
         "plink_ring": {
+            "source": "famistudio_txt",
+            "file": "assets/sounds/SoundEffects/Plink_SE.txt",
+            "song": "Plink_SE",
             "channels": [
-                {
-                    "file": "assets/sounds/SoundEffects/PLINK_EFFECT_N0_SE_Square1.wav",
-                    "volume": 255,
-                    "voice": "pulse1"
-                }
+                { "voice": "pulse2", "volume": 255, "priority": 1 }
             ]
         }
     }

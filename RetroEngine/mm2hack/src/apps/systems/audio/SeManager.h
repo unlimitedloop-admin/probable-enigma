@@ -26,7 +26,6 @@
 
 namespace mm2hack::apps::systems::audio
 {
-    class BgmManager;
 
     // Sound Effect (SE) Manager
     class SeManager
@@ -41,15 +40,12 @@ namespace mm2hack::apps::systems::audio
         // Load SE data from file
         bool LoadSe(
             const std::wstring& name,
-            const std::vector<std::wstring>& filepath,
             const std::vector<int>& volume,
             const std::vector<ApuVoice>& voices,
-            const std::vector<SePriority> priority = {},
-            double loopStart = 0.0,
-            double loopEnd = 0.0,
+            const std::vector<SePriority> priority,
+            std::vector<std::vector<std::int16_t>> pcm,
+            int sampleRate,
             SeRestorePolicy restorePolicy = SeRestorePolicy::Transient,
-            std::vector<std::vector<std::int16_t>> pcm = {},
-            int sampleRate = 0,
             std::int64_t loopStartSample = -1
         );
         // Play SE (search for an available channel, if none found, stop the oldest one and use it)
@@ -80,25 +76,20 @@ namespace mm2hack::apps::systems::audio
         // Check if an SE currently owns a logical APU voice.
         bool IsVoiceOwnedBySe(ApuVoice voice) const;
 
-        void SetBgmManager(BgmManager* manager) { _bgmManager = manager; }
 
     private:
         // SE data structure
         struct SeData
         {
-            std::vector<std::wstring> filepaths;    // SE file paths
             std::vector<int> volumes;               // SE volumes
             std::vector<ApuVoice> voices;           // Logical APU voices occupied by the SE stems
             std::vector<SePriority> priority;       // SE priorities
-            double loopStart = 0.0;                 // Loop start in seconds
-            double loopEnd = 0.0;                   // Loop end in seconds; disabled when <= loopStart
             SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
             std::vector<std::vector<std::int16_t>> pcm;
             int sampleRate = 0;
             std::int64_t loopStartSample = -1;
         };
 
-        void applyBgmOwnership_();
         void applyVoiceVolume_(ApuVoice voice);
         void stopPlaybackForOwners_(const std::vector<std::wstring>& owners);
 
@@ -116,6 +107,5 @@ namespace mm2hack::apps::systems::audio
         std::array<int, kApuVoiceCount> _logicalVolumes{};          // Per-voice volume before SE master volume
         std::array<bool, kApuVoiceCount> _pausedVoices{};           // Per-voice logical pause state
 
-        BgmManager* _bgmManager = nullptr;                          // Pointer to the BGM manager for volume adjustments
     };
 }

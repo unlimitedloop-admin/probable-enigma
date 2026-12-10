@@ -23,12 +23,6 @@ namespace mm2hack::apps::systems::audio
         return index;
     }
 
-    bool ChannelManager::Load(int channelIndex, const std::wstring& filepath)
-    {
-        if (channelIndex < 0 || channelIndex >= GetChannelCount()) return false;
-        return _channels[channelIndex]->Load(filepath);
-    }
-
     void ChannelManager::Play(int channelIndex, bool loop)
     {
         if (channelIndex < 0 || channelIndex >= GetChannelCount()) return;

@@ -12,7 +12,6 @@
 
 namespace mm2hack::apps::systems::audio
 {
-    class BgmManager;
     class AudioConfigLoader;
     class SeManager;
 
@@ -22,7 +21,6 @@ namespace mm2hack::apps::systems::audio
     public:
         static bool InitializeAudio(
             const AudioConfigLoader& loader,
-            BgmManager& bgmManager,
             SeManager& seManager);
 
     private:

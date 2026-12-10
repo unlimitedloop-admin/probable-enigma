@@ -122,13 +122,8 @@ namespace mm2hack::apps::systems::audio
     };
 
     AudioManager::AudioManager()
-        : _bgmChannels(static_cast<int>(kApuVoiceCount)),
-        _bgmManager(_bgmChannels), _seManager(),
-        _mixer(_bgmManager, _seManager)
+        : _mixer(_seManager)
     {
-        // Link BGM manager with SE manager.
-        _bgmManager.SetSeManager(&_seManager);
-        _seManager.SetBgmManager(&_bgmManager);
     }
 
     AudioManager::~AudioManager() = default;
@@ -137,7 +132,7 @@ namespace mm2hack::apps::systems::audio
     {
         AudioConfigLoader config;
         if (!config.LoadFromFile(configPath) ||
-            !AudioInitializer::InitializeAudio(config, _bgmManager, _seManager))
+            !AudioInitializer::InitializeAudio(config, _seManager))
             return false;
         _famiStudioPlayer.reset();
         _config = std::move(config);
@@ -152,16 +147,15 @@ namespace mm2hack::apps::systems::audio
     void AudioManager::PlayBgm(const std::wstring& name)
     {
         const auto& tracks = _config.GetBgmConfigs();
-        if (const auto it = tracks.find(name); it != tracks.end() && it->second.famiStudio)
+        if (const auto it = tracks.find(name); it != tracks.end())
         {
-            const auto& source = *it->second.famiStudio;
+            const auto& source = it->second.famiStudio;
             try
             {
                 auto next = std::make_unique<FamiStudioPlayer>(name, source);
                 if (!next->Initialize() ||
                     !next->Start(famiStudioGain_(), famiStudioMutedVoices_(), seOwnedVoices_()))
                     throw std::runtime_error("Could not start the PCM stream");
-                _bgmManager.Stop();
                 _famiStudioPlayer = std::move(next);
             }
             catch (const std::exception& e)
@@ -171,14 +165,11 @@ namespace mm2hack::apps::systems::audio
             }
             return;
         }
-        if (_bgmManager.Play(name))
-            _famiStudioPlayer.reset();
     }
 
     void AudioManager::StopBgm()
     {
         _famiStudioPlayer.reset();
-        _bgmManager.Stop();
     }
 
     void AudioManager::FadeOutBgm(int frames)
@@ -192,7 +183,6 @@ namespace mm2hack::apps::systems::audio
                     std::min(frames, BgmTransportState::kMaxFadeFrames);
             return;
         }
-        _bgmManager.FadeOut(frames);
     }
 
     void AudioManager::SetBgmVolume(int volume)
@@ -224,11 +214,8 @@ namespace mm2hack::apps::systems::audio
 
     void AudioManager::OutputBGMMasterVolume()
     {
-        for (int i = 0; i < _bgmChannels.GetChannelCount(); ++i)
-        {
-            int vol = _bgmChannels.GetVolume(i);
-            utils::debug_log(L"[AudioManager] BGM Channel {} Master Volume: {}", i, vol);
-        }
+        const auto gain = famiStudioGain_();
+        utils::debug_log(L"[AudioManager] BGM gain: {}", gain);
     }
 
     void AudioManager::MuteChannel(SoundChip chip, int index, bool mute)
@@ -237,12 +224,6 @@ namespace mm2hack::apps::systems::audio
         if (mute) _mutedChannels.insert(key);
         else _mutedChannels.erase(key);
 
-        // Only the 2A03's own five voices are backed by real BGM channels today;
-        // expansion chips (VRC6/MMC5/N163) are recorded above but have nothing to mute yet.
-        if (chip == SoundChip::APU && index >= 0 && index < static_cast<int>(kApuVoiceCount))
-        {
-            _bgmManager.SetVoiceMuted(static_cast<ApuVoice>(index), mute);
-        }
     }
 
     void AudioManager::Pause()
@@ -253,7 +234,6 @@ namespace mm2hack::apps::systems::audio
             _famiStudioPlayer->pausedSample = _famiStudioPlayer->PlaybackPosition();
             _famiStudioPlayer->paused = true;
         }
-        _bgmManager.Pause();
         _seManager.Pause();
     }
 
@@ -269,7 +249,6 @@ namespace mm2hack::apps::systems::audio
 
     void AudioManager::Resume()
     {
-        _bgmManager.Resume();
         _seManager.Resume();
         if (_famiStudioPlayer && _famiStudioPlayer->paused)
         {
@@ -281,7 +260,13 @@ namespace mm2hack::apps::systems::audio
 
     bool AudioManager::CaptureBgmState(BgmTransportState& state) const
     {
-        if (!_famiStudioPlayer) return _bgmManager.CaptureState(state);
+        if (!_famiStudioPlayer)
+        {
+            state = {};
+            state.master_volume = static_cast<int>(std::lround(
+                famiStudioGain_() * config::SystemConfig::kAudioMaxVolume));
+            return true;
+        }
 
         const auto& player = *_famiStudioPlayer;
         BgmTransportState captured{};
@@ -302,11 +287,11 @@ namespace mm2hack::apps::systems::audio
     {
         if (!state.IsValid()) return false;
         const auto track = _config.GetBgmConfigs().find(state.track_name);
-        if (track == _config.GetBgmConfigs().end() || !track->second.famiStudio)
-            return _bgmManager.ValidateState(state);
+        if (state.playback_status == BgmPlaybackStatus::Stopped) return true;
+        if (track == _config.GetBgmConfigs().end()) return false;
         try
         {
-            const FamiStudioPlayer player(state.track_name, *track->second.famiStudio);
+            const FamiStudioPlayer player(state.track_name, track->second.famiStudio);
             return !state.fami_studio_sample || *state.fami_studio_sample < player.EndSample();
         }
         catch (const std::exception&)
@@ -319,15 +304,15 @@ namespace mm2hack::apps::systems::audio
     {
         if (!state.IsValid()) return false;
         const auto track = _config.GetBgmConfigs().find(state.track_name);
-        if (track == _config.GetBgmConfigs().end() || !track->second.famiStudio)
+        if (state.playback_status == BgmPlaybackStatus::Stopped)
         {
-            if (!_bgmManager.RestoreState(state)) return false;
-            _famiStudioPlayer.reset();
+            StopBgm();
             return true;
         }
+        if (track == _config.GetBgmConfigs().end()) return false;
         try
         {
-            auto next = std::make_unique<FamiStudioPlayer>(state.track_name, *track->second.famiStudio);
+            auto next = std::make_unique<FamiStudioPlayer>(state.track_name, track->second.famiStudio);
             std::int64_t sample = 0;
             if (state.fami_studio_sample)
             {
@@ -349,7 +334,6 @@ namespace mm2hack::apps::systems::audio
             if (!next->Initialize() || (!next->paused &&
                 !next->Start(next->Gain(famiStudioGain_()), famiStudioMutedVoices_(), seOwnedVoices_())))
                 return false;
-            _bgmManager.Stop();
             _famiStudioPlayer = std::move(next);
             return true;
         }
@@ -391,7 +375,6 @@ namespace mm2hack::apps::systems::audio
     void AudioManager::Update()
     {
         _seManager.Update();
-        _bgmManager.Update();
         if (_famiStudioPlayer && !_famiStudioPlayer->paused)
         {
             auto& player = *_famiStudioPlayer;
@@ -415,7 +398,6 @@ namespace mm2hack::apps::systems::audio
     {
         _famiStudioPlayer.reset();
         _config = {};
-        _bgmManager.Release();
         _seManager.Release();
         _mutedChannels.clear();
     }

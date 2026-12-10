@@ -8,7 +8,6 @@
 //==============================================================================
 #pragma once
 
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -22,13 +21,6 @@
 namespace mm2hack::apps::systems::audio
 {
     // Configuration structures for BGM and SE (Sound Effects)
-    struct BgmChannelConfig
-    {
-        std::wstring file;
-        int volume = config::SystemConfig::kAudioMaxVolume; // Volume level (0-255)
-        ApuVoice voice = ApuVoice::Pulse1;
-    };
-
     struct FamiStudioSource
     {
         std::wstring file;
@@ -37,15 +29,11 @@ namespace mm2hack::apps::systems::audio
 
     struct BgmConfig
     {
-        std::vector<BgmChannelConfig> channels;
-        double loopStart = 0.0;
-        double loopEnd = 0.0;
-        std::optional<FamiStudioSource> famiStudio;
+        FamiStudioSource famiStudio;
     };
 
     struct SeChannelConfig
     {
-        std::wstring file;
         int volume = config::SystemConfig::kAudioMaxVolume; // Volume level (0-255)
         ApuVoice voice = ApuVoice::Pulse1;                  // Logical APU voice occupied by the SE stem
         SePriority priority = SePriority::Normal;           // Priority of the SE
@@ -55,10 +43,8 @@ namespace mm2hack::apps::systems::audio
     struct SeConfig
     {
         std::vector<SeChannelConfig> channels;  // SE channels configuration
-        double loopStart = 0.0;
-        double loopEnd = 0.0;
         SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
-        std::optional<FamiStudioSource> famiStudio;
+        FamiStudioSource famiStudio;
     };
 
     // Audio configuration loader that reads BGM and SE configurations from a JSON file

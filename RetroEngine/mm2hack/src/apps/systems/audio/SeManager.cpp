@@ -6,7 +6,6 @@
 
 #include "ApuVoice.h"
 #include "ApuVoiceArbiter.h"
-#include "BgmManager.h"
 #include "ChannelManager.h"
 #include "ISoundChannel.h"
 #include "SePriority.h"
@@ -38,28 +37,23 @@ namespace mm2hack::apps::systems::audio
 
     bool SeManager::LoadSe(
         const std::wstring& name,
-        const std::vector<std::wstring>& filepath,
         const std::vector<int>& volume,
         const std::vector<ApuVoice>& voices,
         const std::vector<SePriority> priority,
-        double loopStart,
-        double loopEnd,
-        SeRestorePolicy restorePolicy,
         std::vector<std::vector<std::int16_t>> pcm,
         int sampleRate,
+        SeRestorePolicy restorePolicy,
         std::int64_t loopStartSample
         )
     {
-        const bool generated = !pcm.empty();
-        const auto channelCount = generated ? pcm.size() : filepath.size();
+        const auto channelCount = pcm.size();
         if (name.empty() || channelCount == 0 || channelCount != voices.size() ||
             (!priority.empty() && channelCount != priority.size()) ||
-            (generated && (!filepath.empty() || sampleRate <= 0 ||
-                loopStart != 0.0 || loopEnd != 0.0 ||
-                std::ranges::any_of(pcm, [loopStartSample](const auto& samples) {
-                    return samples.empty() || (loopStartSample >= 0 &&
-                        static_cast<std::size_t>(loopStartSample) >= samples.size());
-                }))) || (!generated && loopStartSample != -1) || loopStartSample < -1)
+            sampleRate <= 0 || loopStartSample < -1 ||
+            std::ranges::any_of(pcm, [loopStartSample](const auto& samples) {
+                return samples.empty() || (loopStartSample >= 0 &&
+                    static_cast<std::uint64_t>(loopStartSample) >= samples.size());
+            }))
         {
             return false;
         }
@@ -81,17 +75,14 @@ namespace mm2hack::apps::systems::audio
             priorities.assign(channelCount, SePriority::Normal);
         }
         if (restorePolicy == SeRestorePolicy::Continuous &&
-            (generated ? loopStartSample < 0 : (loopEnd <= loopStart || loopEnd <= 0.0)))
+            loopStartSample < 0)
         {
             return false;
         }
         _seData[name] = {
-            filepath,
             volume,
             voices,
             std::move(priorities),
-            loopStart,
-            loopEnd,
             restorePolicy,
             std::move(pcm),
             sampleRate,
@@ -104,7 +95,6 @@ namespace mm2hack::apps::systems::audio
     {
         stopPlaybackForOwners_({ name });
         _voiceArbiter.Release(name);
-        applyBgmOwnership_();
     }
 
     void SeManager::PlaySe(const std::wstring& name, int overrideVolume)
@@ -130,8 +120,7 @@ namespace mm2hack::apps::systems::audio
         {
             auto channel = _channelFactory ? _channelFactory() : nullptr;
             if (!channel) channel = std::make_unique<SoundChannel>();
-            const bool loaded = se.pcm.empty() ? channel->Load(se.filepaths[i]) :
-                channel->LoadPcm(se.pcm[i], se.sampleRate);
+            const bool loaded = channel->LoadPcm(se.pcm[i], se.sampleRate);
             if (!loaded || (se.loopStartSample >= 0 &&
                 !channel->SetLoopStartSample(se.loopStartSample))) return;
             preparedChannels.push_back(std::move(channel));
@@ -155,7 +144,6 @@ namespace mm2hack::apps::systems::audio
 
             _channelToSeName[chIndex] = name;
         }
-        applyBgmOwnership_();
     }
 
     void SeManager::StopAll()
@@ -165,7 +153,6 @@ namespace mm2hack::apps::systems::audio
         _voiceArbiter.Clear();
         _logicalVolumes.fill(0);
         _pausedVoices.fill(false);
-        applyBgmOwnership_();
     }
 
     void SeManager::Release()
@@ -193,7 +180,6 @@ namespace mm2hack::apps::systems::audio
                 _voiceArbiter.Release(static_cast<ApuVoice>(index), name);
             }
         }
-        applyBgmOwnership_();
     }
 
     void SeManager::Resume()
@@ -240,36 +226,12 @@ namespace mm2hack::apps::systems::audio
                 _pausedVoices[index] = false;
             }
         }
-        applyBgmOwnership_();
     }
 
     void SeManager::Update()
     {
         _seChannels.Update();
 
-        for (const auto& [channel_index, name] : _channelToSeName)
-        {
-            const auto data_it = _seData.find(name);
-            if (data_it == _seData.end()) continue;
-
-            const auto& se = data_it->second;
-            if (se.loopEnd <= se.loopStart || se.loopEnd <= 0.0 ||
-                _pausedVoices[static_cast<std::size_t>(channel_index)] ||
-                !_seChannels.IsPlaying(channel_index))
-            {
-                continue;
-            }
-
-            const auto position_ms = _seChannels.GetPositionMilliseconds(channel_index);
-            const auto loop_end_ms = static_cast<std::int64_t>(se.loopEnd * 1000.0);
-            if (position_ms >= loop_end_ms)
-            {
-                const auto loop_start_ms = static_cast<std::int64_t>(se.loopStart * 1000.0);
-                _seChannels.SetPositionMilliseconds(channel_index, loop_start_ms);
-            }
-        }
-
-        bool ownership_changed = false;
         for (std::size_t index = 0; index < kApuVoiceCount; ++index)
         {
             const ApuVoice voice = static_cast<ApuVoice>(index);
@@ -281,12 +243,7 @@ namespace mm2hack::apps::systems::audio
                 _voiceArbiter.Release(voice, owner_name);
                 _channelToSeName.erase(static_cast<int>(index));
                 _logicalVolumes[index] = 0;
-                ownership_changed = true;
             }
-        }
-        if (ownership_changed)
-        {
-            applyBgmOwnership_();
         }
     }
 
@@ -376,11 +333,8 @@ namespace mm2hack::apps::systems::audio
                         return voice_state.voice == configured_voice;
                     });
                 if (saved_voice == instance.voices.end()) return false;
-                if (!data.pcm.empty())
-                {
-                    const auto sample = saved_voice->position_milliseconds * data.sampleRate / 1000;
-                    if (static_cast<std::uint64_t>(sample) >= data.pcm[i].size()) return false;
-                }
+                const auto sample = saved_voice->position_milliseconds * data.sampleRate / 1000;
+                if (static_cast<std::uint64_t>(sample) >= data.pcm[i].size()) return false;
             }
         }
         return true;
@@ -419,7 +373,6 @@ namespace mm2hack::apps::systems::audio
                 }
             }
         }
-        applyBgmOwnership_();
         return true;
     }
 
@@ -431,12 +384,6 @@ namespace mm2hack::apps::systems::audio
     bool SeManager::IsVoiceOwnedBySe(ApuVoice voice) const
     {
         return _voiceArbiter.IsOwned(voice);
-    }
-
-    void SeManager::applyBgmOwnership_()
-    {
-        if (_bgmManager == nullptr) return;
-        _bgmManager->RefreshOutputVolumes();
     }
 
     void SeManager::applyVoiceVolume_(ApuVoice voice)

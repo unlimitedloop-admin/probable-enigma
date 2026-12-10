@@ -38,16 +38,14 @@
   - [x] AudioManagerからIDでTXTのBGM・SEを再生し、Debugメニューで確認済み。SEの発音チャンネルとJSONの設定を初期化時に照合する。
   - [x] TXTチャージ音のループをDebugで試聴済み。DxLibを使うテストで、ループ後の再生位置と一時停止状態の復元・再開を確認済み。保存位置がPCMの範囲外なら再生状態を変更する前に拒否する。
   - [x] Demo Stage 2のSEを12件、既存IDでTXTへ切り替え。発音チャンネルと優先度を照合し、実ゲームで試聴済み。
-  - [x] Demo Stage 2のBGMを既存IDのまま `R3_dr_wily_stage_1.txt` に切り替え。TXT BGMは曲ID、未再生のPCMを差し引いたサンプル位置、一時停止とフェードの状態を保存する。復元時は曲頭から保存位置までシーケンサーを進めてからPCMを出力する。
-  - [ ] Backdoor MenuのSEをTXTへ切り替える。Demo Stage 2のBGMを実ゲームで試聴し、画面遷移とセーブのロードを確認する。
-  - [ ] 参照切れがないことを確認したうえで、ゲームリソースからWAVを除外し、WAV専用の設定と再生経路を削除する。
+  - [x] Demo Stage 2のBGMを既存IDのままTXTへ切り替え、実ゲームで再生とセーブ復元を確認済み。現在の曲は `Rockman_7_walk_the_invisible.txt` で、差し替え後の発音も確認済み。TXT BGMは曲ID、未再生のPCMを差し引いたサンプル位置、一時停止とフェードの状態を保存する。
+  - [x] Backdoor Menuの `enter_ring` と `plink_ring` を既存IDのままTXTへ切り替え、実ゲームで試聴済み。
+  - [x] ゲーム用・テスト用WAVと専用の設定・再生経路を撤去。バックエンドテストはTXTで実行する。旧セーブのBGM位置をTXTへ換算する処理は維持する。
 
 ## 次の作業順
 
-1. **Demo Stage 2の移行を実ゲームで確認する。** BGMのループ、SE割り込み、画面遷移、新旧セーブのロードを確認する。旧WAVのBGMは保存された最初のAPUチャンネルの時刻をTXTの再生位置に換算する。WAVとTXTでループ位置が異なるため、旧セーブでの楽曲上の位置は近似になる。
-2. **Backdoor MenuのSEを移行する。** メニューの入場音・決定音などを確認する。
-3. **実ゲームで排他制御と負荷を検証し、WAVを撤去する。** Phase 7・8の残項目を検証し、SoundPropertyと配布リソースにWAVの参照がなくなった段階で、WAV専用コードと設定を削除する。
-4. **ポーズ・1フレーム送りの音声同期を実装する。** BGMとSEの出力をゲームフレームに合わせ、停止・フレーム送り・再開の順で確認する。
+1. **実ゲームで排他制御と負荷を検証する。** 現行のBGMでループ、割り込みと次の発音での復帰、長時間再生、画面遷移、音量設定、セーブ復元を確認する。実際の旧WAV版セーブのロードは未確認。旧WAVのBGMは保存された最初のAPUチャンネルの時刻をTXTに換算するため、楽曲上の位置は近似になる。ループ後の復元でPCM波形が異なる件は、聴感上の症状が確認された場合に再調査する。
+2. **ポーズ・1フレーム送りの音声同期を実装する。** BGMとSEの出力をゲームフレームに合わせ、停止・フレーム送り・再開の順で確認する。
 
 拡張音源は標準APUの統合後に、VRC6、N163の順で進める。
 
@@ -71,8 +69,8 @@ Sunsoft FME-7（FamiStudioのSunsoft S5B）は対応範囲外。 [FamiStudioの�
   "bgm": {
     "demo_stage_2_bgm": {
       "source": "famistudio_txt",
-      "file": "assets/sounds/BGMs/R3_dr_wily_stage_1.txt",
-      "song": "Rockman 3 - Dr. Wily Stage 1"
+      "file": "assets/sounds/BGMs/Rockman_7_walk_the_invisible.txt",
+      "song": "Rockman 7 - walk the invisible"
     }
   },
   "se": {
@@ -100,7 +98,7 @@ Sunsoft FME-7（FamiStudioのSunsoft S5B）は対応範囲外。 [FamiStudioの�
 - 音色・発音する声部・ループ位置はTXTから取得する。空のパターンを配置している声部は占有しない。SEで使用する声部はまとめて確保し、BGMは割り込み中も演奏位置を進める。SE終了後、割り込まれたBGM声部は次の `Value="音階"` のフレームで復帰する。音量やピッチだけの行では復帰しない。ほかの声部は通常どおり演奏する。
 - SEの優先度は既存形式の `se.<id>.channels[].priority` を維持する。各要素の `voice` はTXTの発音チャンネルに対応させ、0（低）・1（通常）・2（高）を設定できる。TXT版の `file` と `song` は効果音IDの直下で指定する。
 - `LoopPoint=-1` はワンショットとし、曲末で終了する。`restore_policy` の既定は `transient`。チャージ音はTXTのループと `continuous` を組み合わせ、セーブ復元の対象にする。
-- TXT音源のループ位置はFamiStudioで編集してTXTに書き出す。TXT音源のJSONでは `loop_start` と `loop_end` を指定できない。WAVからの移行が完了したら、WAV用のループ区間の読み込みと適用を削除する。
+- TXT音源のループ位置はFamiStudioで編集してTXTに書き出す。JSONの `loop_start` と `loop_end` は受け付けない。
 - `plink_ring` の移行先は `assets/sounds/SoundEffects/Plink_SE.txt` の `Plink_SE`。TXTはSquare2で発音する。Debugの旧オーディオテストと専用のサンプルWAVは撤去済み。
 - `rock_buster_bang` の発音はSquare2。TXT内の無音のNoiseは占有しない。`enemy_small_explosion` は `Boom_SE` のSquare2とNoiseを占有する。切り替え時に効果音の割り込みを確認する。
 - TXTのワンショットとチャージ音はDebugとDemo Stage 2のSoundPropertyで登録し、`PlaySe()` から再生できる。初期化時に声部別PCMを生成し、既存のSE優先度判定とDxLibのメモリサウンドを使う。チャージ音はTXTの `LoopPoint` をサンプル位置に変換し、DxLibで曲末からループさせる。`continuous` のTXT効果音には有効な `LoopPoint` が必要。Demo Stage 2のTXT BGMはSEの終了後、対象チャンネルの次の発音で復帰する。

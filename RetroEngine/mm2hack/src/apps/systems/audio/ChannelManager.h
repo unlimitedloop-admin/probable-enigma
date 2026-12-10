@@ -28,7 +28,6 @@ namespace mm2hack::apps::systems::audio
         // Add a new sound channel, returns the index of the new channel
         int AddChannel(std::unique_ptr<ISoundChannel> channel = std::make_unique<SoundChannel>());
         // Load a sound file into the specified channel
-        bool Load(int channelIndex, const std::wstring& filepath);
         void ReplaceChannel(int channelIndex, std::unique_ptr<ISoundChannel> channel);
         // Play, stop, set volume, get volume, check if playing
         void Play(int channelIndex, bool loop = false);

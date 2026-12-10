@@ -34,9 +34,7 @@
 #include "apps/systems/audio/AudioConfigLoader.h"
 #include "apps/systems/audio/AudioInitializer.h"
 #include "apps/systems/audio/AudioManager.h"
-#include "apps/systems/audio/BgmManager.h"
 #include "apps/systems/audio/BgmTransportState.h"
-#include "apps/systems/audio/ChannelManager.h"
 #include "apps/systems/audio/ISoundChannel.h"
 #include "apps/systems/audio/SeManager.h"
 #include "apps/systems/audio/SePriority.h"
@@ -75,10 +73,8 @@ namespace mm2hack::test
         using apps::systems::audio::ApuVoiceArbiter;
         using apps::systems::audio::ApuVoiceClaim;
         using apps::systems::audio::AudioConfigLoader;
-        using apps::systems::audio::BgmManager;
         using apps::systems::audio::BgmPlaybackStatus;
         using apps::systems::audio::BgmTransportState;
-        using apps::systems::audio::ChannelManager;
         using apps::systems::audio::ContinuousSeTransportState;
         using apps::systems::audio::ISoundChannel;
         using apps::systems::audio::SeManager;
@@ -173,25 +169,19 @@ namespace mm2hack::test
         class FakeSoundChannel final : public ISoundChannel
         {
         public:
-            int play_calls = 0;
-            bool Load(const std::wstring& filepath) override
+            bool LoadPcm(std::span<const std::int16_t> samples, int) override
             {
-                _loaded = !filepath.empty();
+                _loaded = !samples.empty() && samples.front() != 0;
                 _playing = false;
                 _paused = false;
                 _position_milliseconds = 0;
                 return _loaded;
-            }
-            bool LoadPcm(std::span<const std::int16_t> samples, int) override
-            {
-                return Load(!samples.empty() && samples.front() != 0 ? L"pcm" : L"");
             }
             bool SetLoopStartSample(std::int64_t) override { return _loaded; }
             void Play(bool loop) override
             {
                 (void)loop;
                 if (!_loaded) return;
-                ++play_calls;
                 _position_milliseconds = 0;
                 _playing = true;
                 _paused = false;
@@ -991,26 +981,26 @@ namespace mm2hack::test
                 {
                     "bgm": {
                         "track": {
-                            "channels": [
-                                { "file": "noise.wav", "volume": 128, "voice": "noise" },
-                                { "file": "pulse.wav", "voice": "pulse1" }
-                            ],
-                            "loop_start": 1.5,
-                            "loop_end": 2.5
+                            "source": "famistudio_txt",
+                            "file": "bgm.txt",
+                            "song": "Track"
                         }
                     },
                     "se": {
                         "effect": {
+                            "source": "famistudio_txt",
+                            "file": "effect.txt",
+                            "song": "Effect",
                             "channels": [
-                                { "file": "pulse.wav", "voice": "pulse2", "priority": 0 },
-                                { "file": "dpcm.wav", "voice": "dpcm", "priority": 2 }
+                                { "voice": "pulse2", "priority": 0 },
+                                { "voice": "dpcm", "priority": 2 }
                             ]
                         },
                         "continuous": {
-                            "file": "loop.wav",
-                            "voice": "triangle",
-                            "loop_start": 1.0,
-                            "loop_end": 2.0,
+                            "source": "famistudio_txt",
+                            "file": "loop.txt",
+                            "song": "Loop",
+                            "channels": [{ "voice": "triangle" }],
                             "restore_policy": "continuous"
                         }
                     }
@@ -1022,9 +1012,7 @@ namespace mm2hack::test
             const auto se = loader.GetSeConfigs().find(L"effect");
             runner.Check(
                 loaded && bgm != loader.GetBgmConfigs().end() &&
-                bgm->second.channels.size() == 2 &&
-                bgm->second.channels[0].voice == ApuVoice::Noise &&
-                bgm->second.channels[0].volume == 128 &&
+                bgm->second.famiStudio.song == "Track" &&
                 se != loader.GetSeConfigs().end() && se->second.channels.size() == 2 &&
                 se->second.channels[0].priority == SePriority::Low &&
                 se->second.channels[1].priority == SePriority::High &&
@@ -1049,47 +1037,39 @@ namespace mm2hack::test
 
             runner.Check(
                 rejects_without_mutation(
-                    R"json({"se":{"bad":{"channels":[{"file":"x.wav","voice":"saw"}]}}})json"),
+                    R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"saw"}]}}})json"),
                 L"reject unknown APU voice without mutating configuration");
             runner.Check(
                 rejects_without_mutation(
-                    R"json({"se":{"bad":{"channels":[{"file":"a.wav","voice":"noise"},{"file":"b.wav","voice":"noise"}]}}})json"),
+                    R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"noise"},{"voice":"noise"}]}}})json"),
                 L"reject duplicate APU voices without mutating configuration");
             runner.Check(
                 rejects_without_mutation(
-                    R"json({"se":{"bad":{"channels":[{"file":"x.wav","voice":"pulse1","priority":3}]}}})json"),
+                    R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"pulse1","priority":3}]}}})json"),
                 L"reject out-of-range SE priority without mutating configuration");
             runner.Check(
                 rejects_without_mutation(
-                    R"json({"bgm":{"bad":{"channels":[{"file":"x.wav","voice":"pulse1","volume":256}]}}})json"),
+                    R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"pulse1","volume":256}]}}})json"),
                 L"reject out-of-range volume without mutating configuration");
             runner.Check(
                 rejects_without_mutation(
-                    R"json({"se":{"bad":{"channels":[{"file":"x.wav"}]}}})json"),
+                    R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{}]}}})json"),
                 L"reject missing APU voice without mutating configuration");
             runner.Check(
                 rejects_without_mutation(R"json({"se":)json"),
                 L"reject malformed audio JSON without mutating configuration");
             runner.Check(
                 rejects_without_mutation(
-                    R"json({"se":{"bad":{"file":"x.wav","voice":"pulse1","restore_policy":"forever"}}})json"),
+                    R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"pulse1"}],"restore_policy":"forever"}}})json"),
                 L"reject unknown SE restore policy without mutating configuration");
             runner.Check(
                 rejects_without_mutation(
                     R"json({"se":{"bad":{"file":"x.wav","voice":"pulse1","restore_policy":"continuous"}}})json"),
-                L"reject continuous SE without a loop range");
+                L"reject legacy file-based SE configuration");
             runner.Check(
                 rejects_without_mutation(
                     R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"pulse1"}],"loop_start":1.0,"loop_end":2.0}}})json"),
                 L"reject JSON loop overrides for TXT SE");
-        }
-
-        void AddFakeApuChannels(ChannelManager& channels)
-        {
-            for (std::size_t index = 0; index < apps::systems::audio::kApuVoiceCount; ++index)
-            {
-                channels.AddChannel(std::make_unique<FakeSoundChannel>());
-            }
         }
 
         bool EqualBgmTransport(
@@ -1127,36 +1107,15 @@ namespace mm2hack::test
 
         void TestBgmTransportState(TestRunner& runner)
         {
-            const std::vector<std::wstring> files{ L"noise.wav", L"pulse.wav" };
-            const std::vector<int> volumes{ 128, 255 };
-            const std::vector<ApuVoice> voices{ ApuVoice::Noise, ApuVoice::Pulse1 };
-
-            ChannelManager source_channels{ 0 };
-            AddFakeApuChannels(source_channels);
-            BgmManager source{ source_channels };
-            const bool source_ready =
-                source.RegisterBgm(L"track", files, volumes, voices, 1.5, 2.5);
-            source.SetMasterVolume(200);
-            const bool source_played = source.Play(L"track");
-            source_channels.SetPositionMilliseconds(
-                static_cast<int>(apps::systems::audio::ToIndex(ApuVoice::Noise)), 1234);
-            source_channels.SetPositionMilliseconds(
-                static_cast<int>(apps::systems::audio::ToIndex(ApuVoice::Pulse1)), 1250);
-            source.Pause();
-            source.FadeOut(10);
-
             BgmTransportState snapshot{};
-            const bool captured = source.CaptureState(snapshot);
-            runner.Check(
-                source_ready && source_played && captured && snapshot.IsValid() &&
-                snapshot.playback_status == BgmPlaybackStatus::Paused &&
-                snapshot.voices.size() == 2 &&
-                snapshot.voices[0].voice == ApuVoice::Noise &&
-                snapshot.voices[0].position_milliseconds == 1234 &&
-                snapshot.voices[1].voice == ApuVoice::Pulse1 &&
-                snapshot.voices[1].position_milliseconds == 1250 &&
-                snapshot.is_fading && snapshot.fade_frames_remaining == 10,
-                L"capture paused multi-stem BGM transport");
+            snapshot.track_name = L"track";
+            snapshot.playback_status = BgmPlaybackStatus::Paused;
+            snapshot.voices = {{ ApuVoice::Noise, 1234, 128 }, { ApuVoice::Pulse1, 1250, 255 }};
+            snapshot.master_volume = 200;
+            snapshot.loop_start_seconds = 1.5;
+            snapshot.loop_end_seconds = 2.5;
+            snapshot.is_fading = true;
+            snapshot.fade_frames_remaining = 10;
 
             std::ostringstream encoded_stream(std::ios::out | std::ios::binary);
             StateWriter encoded_writer(encoded_stream);
@@ -1182,72 +1141,11 @@ namespace mm2hack::test
                 EqualBgmTransport(before_decode_failure, decoded),
                 L"invalid BGM codec input preserves destination state");
 
-            ChannelManager restored_channels{ 0 };
-            AddFakeApuChannels(restored_channels);
-            BgmManager restored{ restored_channels };
-            const bool target_ready =
-                restored.RegisterBgm(L"track", files, volumes, voices, 1.5, 2.5);
-            const bool validated = restored.ValidateState(snapshot);
-            const bool restored_ok = restored.RestoreState(snapshot);
-            BgmTransportState round_trip{};
-            const bool recaptured = restored.CaptureState(round_trip);
-            runner.Check(
-                target_ready && validated && restored_ok && recaptured &&
-                EqualBgmTransport(snapshot, round_trip),
-                L"restore logical BGM transport by stable voice IDs");
-
-            // Restore repeatedly into the already-paused manager, without a reset.
-            for (int attempt = 0; attempt < 3; ++attempt)
-            {
-                runner.Check(source.RestoreState(snapshot), L"restore BGM into same paused manager");
-                source.Pause();
-                runner.Check(!source_channels.IsPlaying(0) && !source_channels.IsPlaying(3),
-                    L"immediate reload stays paused");
-                source.Resume();
-                runner.Check(source_channels.IsPlaying(0) && source_channels.IsPlaying(3),
-                    L"immediate reload resumes on request");
-                source.Pause();
-                runner.Check(!source_channels.IsPlaying(0) && !source_channels.IsPlaying(3),
-                    L"pause works again after immediate reload");
-            }
-            ChannelManager observed_channels{0};
-            auto observed = std::make_unique<FakeSoundChannel>();
-            auto* observed_ptr = observed.get();
-            observed_channels.AddChannel(std::move(observed));
-            AddFakeApuChannels(observed_channels);
-            BgmManager observed_bgm(observed_channels);
-            observed_bgm.RegisterBgm(L"track", files, volumes, voices, 1.5, 2.5);
-            runner.Check(observed_bgm.RestoreState(snapshot) && observed_ptr->play_calls == 0,
-                L"paused restoration never starts backend playback");
-            auto playing_snapshot = snapshot;
-            playing_snapshot.playback_status = BgmPlaybackStatus::Playing;
-            BgmTransportState playing_round_trip;
-            runner.Check(observed_bgm.RestoreState(playing_snapshot) &&
-                observed_channels.IsPlaying(0) && observed_bgm.CaptureState(playing_round_trip) &&
-                EqualBgmTransport(playing_snapshot, playing_round_trip),
-                L"playing restoration starts at saved transport position");
-            const BgmTransportState before_rejection = round_trip;
-            auto invalid = snapshot;
-            invalid.voices.push_back(invalid.voices.front());
-            const bool rejected = !restored.ValidateState(invalid) &&
-                !restored.RestoreState(invalid);
-            BgmTransportState after_rejection{};
-            runner.Check(
-                rejected && restored.CaptureState(after_rejection) &&
-                EqualBgmTransport(before_rejection, after_rejection),
-                L"invalid BGM transport does not mutate live state");
-
-            auto unknown_track = snapshot;
-            unknown_track.track_name = L"missing";
-            runner.Check(
-                !restored.ValidateState(unknown_track),
-                L"public BGM state validation rejects unknown resources");
-
             auto oversized_position = snapshot;
             oversized_position.voices.front().position_milliseconds =
                 apps::systems::audio::BgmVoiceTransportState::kMaxPositionMilliseconds + 1;
             runner.Check(
-                !restored.ValidateState(oversized_position),
+                !oversized_position.IsValid(),
                 L"BGM state validation rejects oversized transport positions");
         }
 
@@ -1290,11 +1188,10 @@ namespace mm2hack::test
         void TestSePcmLoadFailure(TestRunner& runner)
         {
             SeManager se{ []() { return std::make_unique<FakeSoundChannel>(); } };
-            const bool ready = se.LoadSe(L"existing", { L"pulse.wav", L"triangle.wav" }, {},
-                { ApuVoice::Pulse2, ApuVoice::Triangle }) &&
-                se.LoadSe(L"replacement", {}, {}, { ApuVoice::Pulse2, ApuVoice::Noise },
-                    { SePriority::High, SePriority::High }, 0.0, 0.0,
-                    SeRestorePolicy::Transient, {{1}, {0}}, 44100);
+            const bool ready = se.LoadSe(L"existing", {}, { ApuVoice::Pulse2, ApuVoice::Triangle },
+                {}, {{1}, {1}}, 44100) &&
+                se.LoadSe(L"replacement", {}, { ApuVoice::Pulse2, ApuVoice::Noise },
+                    { SePriority::High, SePriority::High }, {{1}, {0}}, 44100);
             se.PlaySe(L"existing");
             se.PlaySe(L"replacement");
             se.Update();
@@ -1306,9 +1203,8 @@ namespace mm2hack::test
         void TestSePcmRestoreBounds(TestRunner& runner)
         {
             SeManager se{ []() { return std::make_unique<FakeSoundChannel>(); } };
-            const bool registered = se.LoadSe(L"charge", {}, {}, { ApuVoice::Pulse2 },
-                {}, 0.0, 0.0, SeRestorePolicy::Continuous,
-                {std::vector<std::int16_t>(1001, 1)}, 1000, 500);
+            const bool registered = se.LoadSe(L"charge", {}, { ApuVoice::Pulse2 },
+                {}, {std::vector<std::int16_t>(1001, 1)}, 1000, SeRestorePolicy::Continuous, 500);
 
             SeTransportState saved{};
             saved.master_volume = 200;
@@ -1334,29 +1230,23 @@ namespace mm2hack::test
             {
                 return std::make_unique<FakeSoundChannel>();
             };
-            const std::vector<std::wstring> continuous_files{ L"charge.wav" };
             const std::vector<int> continuous_volumes{ 180 };
             const std::vector<ApuVoice> continuous_voices{ ApuVoice::Pulse2 };
             const std::vector<SePriority> continuous_priorities{ SePriority::High };
-            const std::vector<std::wstring> transient_files{ L"splash.wav" };
             const std::vector<int> transient_volumes{ 255 };
             const std::vector<ApuVoice> transient_voices{ ApuVoice::Noise };
 
             SeManager source{ channel_factory };
             const bool source_ready = source.LoadSe(
                 L"charge",
-                continuous_files,
                 continuous_volumes,
                 continuous_voices,
                 continuous_priorities,
-                1.0,
-                2.0,
-                SeRestorePolicy::Continuous) &&
+                {std::vector<std::int16_t>(2000, 1)}, 1000, SeRestorePolicy::Continuous, 1000) &&
                 source.LoadSe(
                     L"splash",
-                    transient_files,
                     transient_volumes,
-                    transient_voices);
+                    transient_voices, {}, {{1}}, 1000);
             source.SetMasterVolume(200);
             source.PlaySe(L"charge");
             source.PlaySe(L"splash");
@@ -1408,18 +1298,14 @@ namespace mm2hack::test
             SeManager restored{ channel_factory };
             const bool target_ready = restored.LoadSe(
                 L"charge",
-                continuous_files,
                 continuous_volumes,
                 continuous_voices,
                 continuous_priorities,
-                1.0,
-                2.0,
-                SeRestorePolicy::Continuous) &&
+                {std::vector<std::int16_t>(2000, 1)}, 1000, SeRestorePolicy::Continuous, 1000) &&
                 restored.LoadSe(
                     L"splash",
-                    transient_files,
                     transient_volumes,
-                    transient_voices);
+                    transient_voices, {}, {{1}}, 1000);
             restored.PlaySe(L"splash");
             const bool restored_ok = restored.RestoreState(snapshot);
             SeTransportState round_trip{};
@@ -1678,47 +1564,13 @@ namespace mm2hack::test
         DxLib::SetOutApplicationLogValidFlag(FALSE);
         if (DxLib::DxLib_Init() < 0) return 2;
         int result = 0;
-        {
-            std::ofstream log("bgm-backend-test.txt");
-            ChannelManager channels;
-            BgmManager bgm(channels);
-            const std::vector<std::wstring> files{
-                L"src/resources/exams/audio/wav/bgm/sample2_pulse1.wav",
-                L"src/resources/exams/audio/wav/bgm/sample2_triangle.wav"
-            };
-            bgm.RegisterBgm(L"test", files, {0, 0}, {ApuVoice::Pulse1, ApuVoice::Triangle}, 1.0, 3.0);
-            if (!bgm.Play(L"test")) result = 3;
-            bgm.Pause();
-            BgmTransportState snapshot;
-            if (!bgm.CaptureState(snapshot)) result = 4;
-            for (int attempt = 0; attempt < 3 && result == 0; ++attempt)
-            {
-                if (attempt == 2)
-                {
-                    bgm.Release(); // Reset path, contrasted with the two in-place restores.
-                    bgm.RegisterBgm(L"test", files, {0, 0}, {ApuVoice::Pulse1, ApuVoice::Triangle}, 1.0, 3.0);
-                }
-                if (!bgm.RestoreState(snapshot)) { result = 5; break; }
-                bgm.Pause(); // Window load command also pauses.
-                for (int tick = 0; tick < 10; ++tick) { DxLib::ProcessMessage(); ::Sleep(10); }
-                const bool playing = channels.IsPlaying(0) || channels.IsPlaying(2);
-                log << "restore " << attempt << " playing=" << playing << std::endl;
-                if (playing) result = 6;
-                bgm.Resume();
-                if (!channels.IsPlaying(0) || !channels.IsPlaying(2)) result = 7;
-                bgm.Pause();
-                if (channels.IsPlaying(0) || channels.IsPlaying(2)) result = 8;
-            }
-        }
         if (result == 0)
         {
             using apps::systems::audio::AudioInitializer;
             AudioConfigLoader config;
-            ChannelManager channels;
-            BgmManager bgm(channels);
             SeManager se;
             if (!config.LoadFromFile(L"assets/_exams/audio/json/audio_config.json") ||
-                !AudioInitializer::InitializeAudio(config, bgm, se))
+                !AudioInitializer::InitializeAudio(config, se))
                 result = 9;
             else
             {
@@ -1774,18 +1626,16 @@ namespace mm2hack::test
         {
             using apps::systems::audio::AudioInitializer;
             AudioConfigLoader config;
-            ChannelManager channels;
-            BgmManager bgm(channels);
             SeManager se;
             if (!config.LoadFromFile(L"assets/sounds/properties/DemoStage2SoundProperty.json") ||
-                !AudioInitializer::InitializeAudio(config, bgm, se))
+                !AudioInitializer::InitializeAudio(config, se))
                 result = 17;
             else
             {
                 for (const auto& [name, effect] : config.GetSeConfigs())
                 {
                     se.PlaySe(name);
-                    if (!effect.famiStudio || std::ranges::any_of(effect.channels, [&se](const auto& channel) {
+                    if (std::ranges::any_of(effect.channels, [&se](const auto& channel) {
                         return !se.IsVoiceOwnedBySe(channel.voice);
                     }))
                     {
@@ -1855,6 +1705,14 @@ namespace mm2hack::test
                         result = 24;
                     else
                     {
+                        for (int attempt = 0; attempt < 3 && result == 0; ++attempt)
+                        {
+                            audio.Resume();
+                            audio.Pause();
+                            if (!audio.RestoreBgmState(decoded) || !audio.CaptureBgmState(restored) ||
+                                !EqualBgmTransport(captured, restored))
+                                result = 24;
+                        }
                         audio.Resume();
                         for (int i = 0; i < 10; ++i)
                         {
@@ -1862,10 +1720,10 @@ namespace mm2hack::test
                             ::Sleep(10);
                             audio.Update();
                         }
-                        if (!audio.CaptureBgmState(restored) ||
+                        if (result == 0 && (!audio.CaptureBgmState(restored) ||
                             restored.playback_status != BgmPlaybackStatus::Playing ||
                             restored.fami_studio_sample <= captured.fami_studio_sample ||
-                            restored.fade_frames_remaining != 50)
+                            restored.fade_frames_remaining != 50))
                             result = 25;
                     }
                 }
@@ -1887,12 +1745,39 @@ namespace mm2hack::test
                     {
                         auto invalid = migrated;
                         invalid.fami_studio_sample = 1'000'000'000;
+                        auto unknown = migrated;
+                        unknown.track_name = L"missing";
                         BgmTransportState unchanged{};
-                        if (audio.RestoreBgmState(invalid) || !audio.CaptureBgmState(unchanged) ||
+                        if (audio.ValidateBgmState(unknown) || audio.RestoreBgmState(invalid) ||
+                            !audio.CaptureBgmState(unchanged) ||
                             !EqualBgmTransport(migrated, unchanged))
                             result = 27;
                     }
                 }
+            }
+        }
+        if (result == 0)
+        {
+            using apps::systems::audio::AudioInitializer;
+            AudioConfigLoader config;
+            SeManager se;
+            if (!config.LoadFromFile(L"assets/sounds/properties/BackdoorMenuSoundProperty.json") ||
+                !AudioInitializer::InitializeAudio(config, se))
+                result = 28;
+            else
+            {
+                se.PlaySe(L"enter_ring");
+                if (!se.IsVoiceOwnedBySe(ApuVoice::Pulse1) || !se.IsVoiceOwnedBySe(ApuVoice::Pulse2) ||
+                    se.IsVoiceOwnedBySe(ApuVoice::Noise))
+                    result = 29;
+                se.PlaySe(L"plink_ring");
+                se.StopSe(L"enter_ring");
+                if (result == 0 && (se.IsVoiceOwnedBySe(ApuVoice::Pulse1) ||
+                    !se.IsVoiceOwnedBySe(ApuVoice::Pulse2)))
+                    result = 30;
+                se.StopSe(L"plink_ring");
+                if (result == 0 && se.IsVoiceOwnedBySe(ApuVoice::Pulse2))
+                    result = 31;
             }
         }
         DxLib::DxLib_End();

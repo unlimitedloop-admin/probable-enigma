@@ -19,9 +19,7 @@
 #include "ApuVoice.h"
 #include "AudioConfigLoader.h"
 #include "AudioMixer.h"
-#include "BgmManager.h"
 #include "BgmTransportState.h"
-#include "ChannelManager.h"
 #include "config/SoundConfig.h"
 #include "SeManager.h"
 #include "SeTransportState.h"
@@ -116,8 +114,6 @@ namespace mm2hack::apps::systems::audio
         const std::wstring kClassName{ L"AudioManager" };
 
         // ==== Sound engine components ====
-        ChannelManager _bgmChannels;                        // BGM channel manager
-        BgmManager _bgmManager;                             // BGM manager
         SeManager _seManager;                               // SE manager
         AudioMixer _mixer;                                  // Audio mixer
         AudioConfigLoader _config;                          // Audio configuration loader

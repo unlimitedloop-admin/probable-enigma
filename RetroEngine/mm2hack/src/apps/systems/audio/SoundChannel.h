@@ -33,7 +33,6 @@ namespace mm2hack::apps::systems::audio
         ~SoundChannel() override;
 
         // Load a sound file
-        bool Load(const std::wstring& filepath) override;
         bool LoadPcm(std::span<const std::int16_t> samples, int sampleRate) override;
         bool SetLoopStartSample(std::int64_t position) override;
         // Play the sound

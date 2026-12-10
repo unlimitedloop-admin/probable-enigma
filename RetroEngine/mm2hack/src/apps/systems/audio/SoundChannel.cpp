@@ -20,20 +20,6 @@ namespace mm2hack::apps::systems::audio
         }
     }
 
-    bool SoundChannel::Load(const std::wstring& filepath)
-    {
-        if (_handle != -1)
-        {
-            DxLib::DeleteSoundMem(_handle);
-            _handle = -1;
-        }
-        _handle = DxLib::LoadSoundMem(filepath.c_str());
-        _paused_position_milliseconds = 0;
-        _wasPaused = false;
-        //utils::debug_log(L"[SoundChannel] Load: path={}, handle={}", filepath, _handle);
-        return _handle != -1;
-    }
-
     bool SoundChannel::LoadPcm(std::span<const std::int16_t> samples, int sampleRate)
     {
         if (samples.empty()) return false;
