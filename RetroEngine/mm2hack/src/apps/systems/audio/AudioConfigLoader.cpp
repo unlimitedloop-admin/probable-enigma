@@ -172,6 +172,12 @@ namespace mm2hack::apps::systems::audio
                 if (!preserve->is_boolean()) return false;
                 result.preservePulsePhase = preserve->get<bool>();
             }
+            const auto bandLimit = source.find("band_limit_pulse");
+            if (bandLimit != source.end())
+            {
+                if (!bandLimit->is_boolean()) return false;
+                result.bandLimitPulse = bandLimit->get<bool>();
+            }
             return has_unique_voices(result.channels) &&
                 try_read_restore_policy(source, result.restorePolicy);
         }

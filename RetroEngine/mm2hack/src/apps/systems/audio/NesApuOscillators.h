@@ -13,18 +13,25 @@ namespace mm2hack::apps::systems::audio::nes
     class ApuDac
     {
     public:
+        ApuDac() = default;
+        explicit ApuDac(int outputRate)
+            : dcDecay(std::pow(0.988, static_cast<double>(sampleRate) / outputRate))
+        {
+        }
+
         std::int16_t sample(int pulse, int triangle = 0, int noise = 0, int dpcm = 0)
         {
             const double pulseOut = 95.88 * pulse / (8128 + 100 * pulse);
             const double tnd = triangle / 8227.0 + noise / 12241.0 + dpcm / 22638.0;
             const double dac = pulseOut + 159.79 * tnd / (1 + 100 * tnd);
             // Remove the DC component from the combined DAC output.
-            filtered = dac - previous + 0.988 * filtered;
+            filtered = dac - previous + dcDecay * filtered;
             previous = dac;
             return static_cast<std::int16_t>(std::lround(filtered * 32767));
         }
 
     private:
+        double dcDecay = 0.988;
         double previous = 0;
         double filtered = 0;
     };
@@ -129,7 +136,7 @@ namespace mm2hack::apps::systems::audio::nes
     public:
         void resetPhase() { phase = 0; }
 
-        int nextLevel(int timer, int volume, int duty)
+        int nextLevel(int timer, int volume, int duty, int outputRate = sampleRate)
         {
             constexpr std::array<unsigned, 4> dutyMasks{0x02, 0x06, 0x1e, 0xf9};
             int level = 0;
@@ -137,7 +144,7 @@ namespace mm2hack::apps::systems::audio::nes
             {
                 const auto step = static_cast<unsigned>(phase * 8);
                 level = ((dutyMasks[duty] >> step) & 1) * volume;
-                phase += cpuClock / (16 * (timer + 1) * sampleRate);
+                phase += cpuClock / (16.0 * (timer + 1) * outputRate);
                 phase -= std::floor(phase);
             }
             return level;

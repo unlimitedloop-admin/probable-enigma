@@ -366,17 +366,20 @@ namespace mm2hack::apps::systems::audio::nes
         }
     };
 
-    inline std::int64_t sampleAt(std::int64_t frame)
+    inline std::int64_t sampleAt(std::int64_t frame, int outputRate = sampleRate)
     {
         constexpr double frameRate = cpuClock / (341 * 262.0 / 3);
-        return std::llround(static_cast<double>(frame) * sampleRate / frameRate);
+        return std::llround(static_cast<double>(frame) * outputRate / frameRate);
     }
 
     class ApuTrack
     {
     public:
-        ApuTrack(const Song& song, ApuVoice voice, bool preservePulsePhase = false)
-            : _song(song), _voice(voice), _preservePulsePhase(preservePulsePhase), _events(song.slots)
+        ApuTrack(const Song& song, ApuVoice voice, bool preservePulsePhase = false,
+            int pulseSampleRate = sampleRate)
+            : _song(song), _voice(voice), _preservePulsePhase(preservePulsePhase),
+              _outputRate(voice == ApuVoice::Pulse1 || voice == ApuVoice::Pulse2 ? pulseSampleRate : sampleRate),
+              _events(song.slots)
         {
             const auto& channel = song.channels.at(ToIndex(voice));
             for (const auto& [slot, name] : channel.instances)
@@ -421,7 +424,7 @@ namespace mm2hack::apps::systems::audio::nes
             }
             if (_state.attack && !_preservePulsePhase)
                 _oscillator.resetPhase();
-            _samplesLeft = static_cast<int>(sampleAt(_frame + 1) - sampleAt(_frame));
+            _samplesLeft = static_cast<int>(sampleAt(_frame + 1, _outputRate) - sampleAt(_frame, _outputRate));
             ++_frame;
             if (++_row == _song.slotFrames[_slot])
             {
@@ -461,7 +464,7 @@ namespace mm2hack::apps::systems::audio::nes
                 return _noise.nextLevel(_state.timer, _state.volume, (_state.duty & 1) != 0);
             if (_voice == ApuVoice::Dpcm)
                 return _dpcm.nextLevel();
-            return _oscillator.nextLevel(_state.timer, _state.volume, _state.duty);
+            return _oscillator.nextLevel(_state.timer, _state.volume, _state.duty, _outputRate);
         }
 
         void applyDpcm(const Fields& event, std::int64_t frame)
@@ -493,6 +496,7 @@ namespace mm2hack::apps::systems::audio::nes
         const Song& _song;
         ApuVoice _voice;
         const bool _preservePulsePhase;
+        const int _outputRate;
         std::vector<std::multimap<int, const Fields*>> _events;
         ToneSequencer _sequencer;
         PulseOscillator _oscillator;

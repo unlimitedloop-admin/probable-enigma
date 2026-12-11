@@ -34,6 +34,25 @@
       "channels": [{ "voice": "pulse2", "priority": 2 }],
       "restore_policy": "continuous"
     },
+    "enter_unfiltered": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/Enter_SE.txt",
+      "song": "Enter_SE",
+      "channels": [
+        { "voice": "pulse1", "priority": 2 },
+        { "voice": "pulse2", "priority": 2 }
+      ]
+    },
+    "enter_band_limited": {
+      "source": "famistudio_txt",
+      "file": "assets/sounds/SoundEffects/Enter_SE.txt",
+      "song": "Enter_SE",
+      "band_limit_pulse": true,
+      "channels": [
+        { "voice": "pulse1", "priority": 2 },
+        { "voice": "pulse2", "priority": 2 }
+      ]
+    },
     "terrible_scatter_reset": {
       "source": "famistudio_txt",
       "file": "assets/sounds/SoundEffects/TerribleScatter_SE.txt",

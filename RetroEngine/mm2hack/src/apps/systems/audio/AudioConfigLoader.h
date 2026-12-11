@@ -46,6 +46,7 @@ namespace mm2hack::apps::systems::audio
         SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
         FamiStudioSource famiStudio;
         bool preservePulsePhase = false;
+        bool bandLimitPulse = false;
     };
 
     // Audio configuration loader that reads BGM and SE configurations from a JSON file

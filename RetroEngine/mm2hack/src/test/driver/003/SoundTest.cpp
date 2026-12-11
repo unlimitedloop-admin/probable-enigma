@@ -137,7 +137,14 @@ namespace mm2hack::apps::scenes
         {
             const bool compareReset = input.PressedFrames(Key16::LEFT) == 1;
             const bool compareKeep = input.PressedFrames(Key16::RIGHT) == 1;
-            if (compareReset || compareKeep)
+            const bool compareUnfiltered = input.PressedFrames(Key16::UP) == 1;
+            const bool compareBandLimited = input.PressedFrames(Key16::DOWN) == 1;
+            if (compareUnfiltered || compareBandLimited)
+            {
+                audio.PlaySe(compareBandLimited ? L"enter_band_limited" : L"enter_unfiltered");
+                _isPlayThisTrack = false;
+            }
+            else if (compareReset || compareKeep)
             {
                 audio.PlaySe(compareKeep ? L"terrible_scatter_keep" : L"terrible_scatter_reset");
                 _isPlayThisTrack = false;
@@ -185,6 +192,7 @@ namespace mm2hack::apps::scenes
             DxLib::DrawString(20, 56, L"A: Plink (SQ2) / B: Hit (SQ2 + Noise)", white);
             DxLib::DrawString(20, 76, L"X: Toggle charge loop (SQ2)", white);
             DxLib::DrawString(20, 96, L"TerribleScatter: Left resets phase, Right keeps phase", white);
+            DxLib::DrawString(20, 116, L"Enter: Up original, Down band-limited", white);
             return;
         }
         if (_mode == Mode::FamiStudioSong)
@@ -243,6 +251,8 @@ namespace mm2hack::apps::scenes
             audio.StopSe(L"rock_buster_charge");
             audio.StopSe(L"terrible_scatter_reset");
             audio.StopSe(L"terrible_scatter_keep");
+            audio.StopSe(L"enter_unfiltered");
+            audio.StopSe(L"enter_band_limited");
         }
         if (_isPlayThisTrack)
         {

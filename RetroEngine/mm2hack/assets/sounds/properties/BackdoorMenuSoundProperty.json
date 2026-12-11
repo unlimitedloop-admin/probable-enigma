@@ -6,6 +6,7 @@
             "source": "famistudio_txt",
             "file": "assets/sounds/SoundEffects/Enter_SE.txt",
             "song": "Enter_SE",
+            "band_limit_pulse": true,
             "channels": [
                 { "voice": "pulse1", "volume": 255, "priority": 1 },
                 { "voice": "pulse2", "volume": 255, "priority": 1 }
