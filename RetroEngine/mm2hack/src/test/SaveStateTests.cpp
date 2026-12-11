@@ -35,6 +35,7 @@
 #include "apps/systems/audio/AudioInitializer.h"
 #include "apps/systems/audio/AudioManager.h"
 #include "apps/systems/audio/BgmTransportState.h"
+#include "apps/systems/audio/FamiStudioApuTrack.h"
 #include "apps/systems/audio/ISoundChannel.h"
 #include "apps/systems/audio/SeManager.h"
 #include "apps/systems/audio/SePriority.h"
@@ -911,6 +912,56 @@ namespace mm2hack::test
         {
             const auto* owner = arbiter.GetOwner(voice);
             return owner != nullptr && owner->name == expected_owner;
+        }
+
+        void TestBgmRecoveryAtNextNote(TestRunner& runner)
+        {
+            namespace nes = apps::systems::audio::nes;
+            using apps::systems::audio::ToIndex;
+            nes::Song song{};
+            song.slots = 1;
+            song.slotFrames = {136};
+            song.loop = 0;
+            song.instruments.try_emplace("Test");
+            auto& pulse1 = song.channels[ToIndex(ApuVoice::Pulse1)];
+            pulse1.instances.emplace(0, "background");
+            pulse1.patterns["background"] = {
+                {{"Time", "0"}, {"Value", "C4"}, {"Instrument", "Test"}, {"Duration", "136"},
+                    {"Volume", "9"}, {"DutyCycle", "2"}}
+            };
+            auto& pulse2 = song.channels[ToIndex(ApuVoice::Pulse2)];
+            pulse2.instances.emplace(0, "interrupted");
+            pulse2.patterns["interrupted"] = {
+                {{"Time", "0"}, {"Value", "E4"}, {"Instrument", "Test"}, {"Duration", "116"},
+                    {"Volume", "12"}, {"DutyCycle", "2"}},
+                {{"Time", "116"}, {"Value", "G4"}, {"Instrument", "Test"}, {"Duration", "12"}},
+                {{"Time", "124"}, {"Volume", "5"}},
+                {{"Time", "128"}, {"Value", "A4"}, {"Instrument", "Test"}, {"Duration", "8"}}
+            };
+
+            nes::ApuMix actual(song);
+            nes::ApuMix expected(song);
+            nes::ApuMix uninterrupted(song);
+            std::array<bool, apps::systems::audio::kApuVoiceCount> owned{}, muted{};
+            const auto claim = nes::sampleAt(112);
+            const auto release = nes::sampleAt(120);
+            const auto next_note = nes::sampleAt(128);
+            const auto pulse2_index = ToIndex(ApuVoice::Pulse2);
+            bool matched = true;
+            bool mute_was_audible = false;
+            for (std::int64_t sample = 0; sample < nes::sampleAt(136); ++sample)
+            {
+                owned[pulse2_index] = sample >= claim && sample < release;
+                muted[pulse2_index] = sample >= claim && sample < next_note;
+                const auto actual_pcm = actual.nextSample({}, owned);
+                const auto expected_pcm = expected.nextSample(muted);
+                const auto uninterrupted_pcm = uninterrupted.nextSample({});
+                matched &= actual_pcm == expected_pcm;
+                mute_was_audible |= sample >= release && sample < next_note &&
+                    expected_pcm != uninterrupted_pcm;
+            }
+            runner.Check(matched && mute_was_audible,
+                L"SQ2 stays muted after SE release and volume-only rows until its next note; SQ1 keeps playing");
         }
 
         void TestApuVoiceArbitration(TestRunner& runner)
@@ -1804,6 +1855,7 @@ namespace mm2hack::test
         try
         {
             TestApuVoiceArbitration(runner);
+            TestBgmRecoveryAtNextNote(runner);
             TestAudioConfiguration(runner);
             TestBgmTransportState(runner);
             TestSePcmLoadFailure(runner);
