@@ -3,8 +3,11 @@
 #include "AudioManager.h"
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <exception>
+#include <fstream>
+#include <iomanip>
 #include <stdexcept>
 #include <string_view>
 
@@ -98,10 +101,11 @@ namespace mm2hack::apps::systems::audio
         }
 
         bool Queue(double gain, const std::array<bool, kApuVoiceCount>& muted,
-            const std::array<bool, kApuVoiceCount>& owned)
+            const std::array<bool, kApuVoiceCount>& owned, int* observedPending = nullptr)
         {
             constexpr int targetSamples = nes::sampleRate * 80 / 1000;
             const int pending = BufferedSamples();
+            if (observedPending) *observedPending = pending;
             if (pending < 0) return false;
             const int needed = targetSamples - pending;
             if (needed <= 0) return true;
@@ -134,6 +138,12 @@ namespace mm2hack::apps::systems::audio
     {
         AudioConfigLoader config;
         SeManager effects{SeManager::SoundChannelFactory{}};
+    };
+
+    struct AudioManager::PlaybackTrace
+    {
+        std::ofstream csv{"apu-game-trace.csv"};
+        std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     };
 
     AudioManager::AudioManager()
@@ -196,6 +206,35 @@ namespace mm2hack::apps::systems::audio
         return _famiStudioPlayer ? _famiStudioPlayer->BufferedSamples() : -1;
     }
 
+    bool AudioManager::EnablePlaybackTrace()
+    {
+        if (_playbackTrace) return true;
+        auto trace = std::make_unique<PlaybackTrace>();
+        trace->csv << "elapsed_us,event,id,pending_samples,bgm_active,se_voice_mask,master,bgm,se,enabled\n";
+        if (!trace->csv) return false;
+        _playbackTrace = std::move(trace);
+        return true;
+    }
+
+    void AudioManager::traceEvent_(std::string_view event, const std::wstring& id, int pending)
+    {
+        if (!_playbackTrace) return;
+        const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - _playbackTrace->start).count();
+        unsigned voiceMask = 0;
+        for (std::size_t i = 0; i < kApuVoiceCount; ++i)
+        {
+            if (_seManager.IsVoiceOwnedBySe(static_cast<ApuVoice>(i)))
+                voiceMask |= 1u << i;
+        }
+        auto& csv = _playbackTrace->csv;
+        csv << elapsed << ',' << event << ',' << std::quoted(utils::wstring_to_utf8(id)) << ','
+            << pending << ',' << IsFamiStudioBgmActive() << ',' << voiceMask << ','
+            << _mixer.GetMasterVolume() << ',' << _mixer.GetBgmVolume() << ','
+            << _mixer.GetSeVolume() << ',' << _enabled << '\n';
+        if (event == "release" || event == "volume") csv.flush();
+    }
+
     bool AudioManager::Initialize(const std::wstring_view configPath)
     {
         return Initialize(std::wstring(configPath));
@@ -214,6 +253,7 @@ namespace mm2hack::apps::systems::audio
                     !next->Start(famiStudioGain_(), famiStudioMutedVoices_(), seOwnedVoices_()))
                     throw std::runtime_error("Could not start the PCM stream");
                 _famiStudioPlayer = std::move(next);
+                traceEvent_("bgm_start", name);
             }
             catch (const std::exception& e)
             {
@@ -226,7 +266,9 @@ namespace mm2hack::apps::systems::audio
 
     void AudioManager::StopBgm()
     {
+        if (!_famiStudioPlayer) return;
         _famiStudioPlayer.reset();
+        traceEvent_("bgm_stop");
     }
 
     void AudioManager::FadeOutBgm(int frames)
@@ -252,6 +294,7 @@ namespace mm2hack::apps::systems::audio
         _seManager.PlaySe(name);
         if (_famiStudioPlayer)
             _famiStudioPlayer->mix.interrupt(seOwnedVoices_());
+        traceEvent_("se_request", name);
     }
 
     void AudioManager::StopSe(const std::wstring& name)
@@ -427,6 +470,7 @@ namespace mm2hack::apps::systems::audio
         SetBgmVolume(cfg.bgm);
         SetSeVolume(cfg.se);
         SetEnabled(cfg.enabled);
+        traceEvent_("volume");
     }
 
     void AudioManager::Update()
@@ -439,11 +483,15 @@ namespace mm2hack::apps::systems::audio
             {
                 if (--player.fadeRemaining == 0)
                 {
-                    _famiStudioPlayer.reset();
+                    StopBgm();
                     return;
                 }
             }
-            if (!player.Queue(player.Gain(famiStudioGain_()), famiStudioMutedVoices_(), seOwnedVoices_()))
+            int pending = -1;
+            const bool queued = player.Queue(player.Gain(famiStudioGain_()), famiStudioMutedVoices_(),
+                seOwnedVoices_(), _playbackTrace ? &pending : nullptr);
+            if (_playbackTrace) traceEvent_(queued ? "refill" : "queue_error", player.trackName, pending);
+            if (!queued)
             {
                 utils::debug_log(L"FamiStudio BGM: PCM queue failed");
                 _famiStudioPlayer.reset();
@@ -458,6 +506,7 @@ namespace mm2hack::apps::systems::audio
         _seManager.Release();
         _previousBank.reset();
         _mutedChannels.clear();
+        traceEvent_("release");
     }
 
     double AudioManager::famiStudioGain_() const

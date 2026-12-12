@@ -71,10 +71,7 @@ namespace mm2hack::core::ui
         if (ctx.GetResourceManagerPtr())
         {
             auto& audio = ctx.GetResourceManager().GetAudioManager();
-            audio.SetMasterVolume(config.master);
-            audio.SetBgmVolume(config.bgm);
-            audio.SetSeVolume(config.se);
-            audio.SetEnabled(config.enabled);
+            audio.ApplyConfig(config);
         }
     }
 

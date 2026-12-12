@@ -44,6 +44,7 @@ namespace mm2hack::apps::systems::audio
         void CopyBgmWaveform(std::span<float> samples) const;
         // PCM samples awaiting playback. Negative if unavailable.
         int GetBgmBufferedSamples() const;
+        bool EnablePlaybackTrace();
         bool CopySeWaveform(const std::wstring& name, std::span<float> samples) const;
 
         // ==== Controlling BGM ====
@@ -113,6 +114,8 @@ namespace mm2hack::apps::systems::audio
     private:
         struct FamiStudioPlayer;
         struct PreviewBank;
+        struct PlaybackTrace;
+        void traceEvent_(std::string_view event, const std::wstring& id = {}, int pending = -1);
         double famiStudioGain_() const;
         std::array<bool, kApuVoiceCount> famiStudioMutedVoices_() const;
         std::array<bool, kApuVoiceCount> seOwnedVoices_() const;
@@ -127,6 +130,7 @@ namespace mm2hack::apps::systems::audio
         AudioConfigLoader _config;                          // Audio configuration loader
         std::unique_ptr<PreviewBank> _previousBank;
         std::unique_ptr<FamiStudioPlayer> _famiStudioPlayer;
+        std::unique_ptr<PlaybackTrace> _playbackTrace;
         std::set<std::pair<SoundChip, int>> _mutedChannels; // Set of muted channels (chip, index)
 
         bool _enabled = true;
