@@ -11,6 +11,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -56,6 +57,7 @@ namespace mm2hack::apps::systems::audio
         void StopAll();
         // Release playback resources and registered SE definitions.
         void Release();
+        void SwapBank(SeManager& other);
         // Pause all SE
         void Pause();
         // Resume all SE
@@ -75,6 +77,7 @@ namespace mm2hack::apps::systems::audio
 
         // Check if an SE currently owns a logical APU voice.
         bool IsVoiceOwnedBySe(ApuVoice voice) const;
+        bool CopyWaveform(const std::wstring& name, std::span<float> samples) const;
 
 
     private:

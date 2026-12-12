@@ -162,6 +162,15 @@ namespace mm2hack::apps::systems::audio
         _seData.clear();
     }
 
+    void SeManager::SwapBank(SeManager& other)
+    {
+        StopAll();
+        _seChannels.Clear();
+        other.StopAll();
+        other._seChannels.Clear();
+        _seData.swap(other._seData);
+    }
+
     void SeManager::Pause()
     {
         for (const auto& [channel_index, name] : _channelToSeName)
@@ -384,6 +393,41 @@ namespace mm2hack::apps::systems::audio
     bool SeManager::IsVoiceOwnedBySe(ApuVoice voice) const
     {
         return _voiceArbiter.IsOwned(voice);
+    }
+
+    bool SeManager::CopyWaveform(const std::wstring& name, std::span<float> samples) const
+    {
+        std::ranges::fill(samples, 0.0f);
+        const auto effect = _seData.find(name);
+        if (effect == _seData.end()) return false;
+
+        bool playing = false;
+        const auto& data = effect->second;
+        for (std::size_t i = 0; i < data.voices.size(); ++i)
+        {
+            const auto index = static_cast<int>(ToIndex(data.voices[i]));
+            const auto active = _channelToSeName.find(index);
+            if (active == _channelToSeName.end() || active->second != name ||
+                _pausedVoices[index] || !_seChannels.IsPlaying(index))
+                continue;
+
+            playing = true;
+            const auto& pcm = data.pcm[i];
+            auto position = static_cast<std::size_t>(
+                std::max<std::int64_t>(0, _seChannels.GetPositionMilliseconds(index)) * data.sampleRate / 1000);
+            const float volume = _seChannels.GetVolume(index) / (32768.0f * MAX_VOLUME);
+            for (auto& sample : samples)
+            {
+                if (position >= pcm.size())
+                {
+                    if (data.loopStartSample < 0) break;
+                    const auto start = static_cast<std::size_t>(data.loopStartSample);
+                    position = start + (position - pcm.size()) % (pcm.size() - start);
+                }
+                sample += pcm[position++] * volume;
+            }
+        }
+        return playing;
     }
 
     void SeManager::applyVoiceVolume_(ApuVoice voice)

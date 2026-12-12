@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -38,6 +39,10 @@ namespace mm2hack::apps::systems::audio
         bool Initialize(const std::wstring& configPath);
         // Initialize audio system with configuration file (wstring_view overload)
         bool Initialize(const std::wstring_view configPath);
+        bool BeginPreviewBank(AudioConfigLoader config);
+        void EndPreviewBank();
+        void CopyBgmWaveform(std::span<float> samples) const;
+        bool CopySeWaveform(const std::wstring& name, std::span<float> samples) const;
 
         // ==== Controlling BGM ====
         // Play the background music by name
@@ -105,6 +110,7 @@ namespace mm2hack::apps::systems::audio
 
     private:
         struct FamiStudioPlayer;
+        struct PreviewBank;
         double famiStudioGain_() const;
         std::array<bool, kApuVoiceCount> famiStudioMutedVoices_() const;
         std::array<bool, kApuVoiceCount> seOwnedVoices_() const;
@@ -117,6 +123,7 @@ namespace mm2hack::apps::systems::audio
         SeManager _seManager;                               // SE manager
         AudioMixer _mixer;                                  // Audio mixer
         AudioConfigLoader _config;                          // Audio configuration loader
+        std::unique_ptr<PreviewBank> _previousBank;
         std::unique_ptr<FamiStudioPlayer> _famiStudioPlayer;
         std::set<std::pair<SoundChip, int>> _mutedChannels; // Set of muted channels (chip, index)
 

@@ -57,6 +57,7 @@ namespace mm2hack::apps::systems::audio
         bool LoadFromFile(const std::wstring& filepath);
         // Parses audio configurations from UTF-8 JSON without accessing audio or files.
         bool LoadFromJson(std::string_view source);
+        void Include(const AudioConfigLoader& source, bool includeSe = true);
 
         const std::unordered_map<std::wstring, BgmConfig>& GetBgmConfigs() const { return _bgmConfigs; }
         const std::unordered_map<std::wstring, SeConfig>& GetSeConfigs() const { return _seConfigs; }

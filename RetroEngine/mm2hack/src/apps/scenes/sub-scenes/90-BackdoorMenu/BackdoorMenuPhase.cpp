@@ -2,17 +2,22 @@
 
 #include "BackdoorMenuPhase.h"
 
+#include <cmath>
+#include <set>
 #include <span>
 
 #include "apps/resources/parameters/Parameters.h"
+#include "apps/resources/ResourceManager.h"
 #include "apps/scenes/PhaseFadeController.h"
 #include "apps/ui/controls/MenuCursorController.h"
 #include "BackdoorMenu.h"
 #include "BackdoorMenuCatalog.h"
 #include "core/assembly/StateProvider.h"
 #include "core/save/StateIO.h"
+#include "config/PathDefsJsonProps.h"
 #include "input/Jpbtn.h"
 #include "SpriteTestPhase.h"
+#include "utils/string_converter.h"
 
 namespace mm2hack::apps::scenes
 {
@@ -81,6 +86,194 @@ namespace mm2hack::apps::scenes
         //  TopMenuPhase
         //
         //==============================================================================
+        namespace
+        {
+            class SoundTestPhase final : public IBackdoorMenuPhase
+            {
+            public:
+                SoundTestPhase(BackdoorMenu& owner, int menuIndex)
+                    : _owner(owner), _menuIndex(menuIndex), _audio(owner.Resource()->GetAudioManager())
+                {
+                }
+
+                ~SoundTestPhase() override
+                {
+                    if (_ready) _audio.EndPreviewBank();
+                }
+
+                void Update() override
+                {
+                    _owner.StarField().UpdateStars();
+                    _owner.Cursor().Update();
+                    if (!_loadAttempted)
+                    {
+                        _loadAttempted = true;
+                        _ready = LoadBank();
+                    }
+                    _audio.Update();
+                    if (!_owner.Fader().InputEnabled()) return;
+
+                    const auto& input = _owner.Input();
+                    if (input->JustPressed(JPBTN::B) || input->JustPressed(JPBTN::BACK))
+                    {
+                        Stop(0);
+                        Stop(1);
+                        _owner.QueuePhase(std::make_unique<TopMenuPhase>(_owner, _menuIndex),
+                            { 5, 12, 0, 12, 0, FadeLayerMask::All });
+                        return;
+                    }
+                    if (!_ready) return;
+
+                    if (input->JustPressed(JPBTN::UP)) _row = 0;
+                    if (input->JustPressed(JPBTN::DOWN)) _row = 1;
+                    const auto& entries = _entries[_row];
+                    const int count = static_cast<int>(entries.size());
+                    if (count == 0) return;
+                    int& selected = _selected[_row];
+                    if (input->JustPressed(JPBTN::LEFT)) selected = (selected + count - 1) % count;
+                    if (input->JustPressed(JPBTN::RIGHT)) selected = (selected + 1) % count;
+                    if (input->JustPressed(JPBTN::X))
+                        Stop(_row);
+                    else if (input->JustPressed(JPBTN::A) || input->JustPressed(JPBTN::START))
+                    {
+                        Stop(_row);
+                        if (_row == 0) _audio.PlayBgm(entries[selected].id);
+                        else _audio.PlaySe(entries[selected].id);
+                        _playing[_row] = selected;
+                    }
+                }
+
+                void RenderWorld() override
+                {
+                    _owner.StarField().DrawStars();
+                    auto& fonts = _owner.Resource()->GetFontTileManager();
+                    fonts.DrawTextImage(L"SOUND TEST MODE", 20, 16);
+                    if (!_loadAttempted) return;
+                    if (!_ready)
+                    {
+                        fonts.DrawTextImage(L"AUDIO LOAD FAILED", 20, 55);
+                        fonts.DrawTextImage(L"B  BACK", 20, 208);
+                        return;
+                    }
+
+                    std::array<float, 480> bgm{}, se{};
+                    _audio.CopyBgmWaveform(bgm);
+                    const bool bgmPlaying = _playing[0] >= 0 && _audio.IsFamiStudioBgmActive();
+                    const bool sePlaying = _playing[1] >= 0 &&
+                        _audio.CopySeWaveform(_entries[1][_playing[1]].id, se);
+                    for (int row = 0; row < 2; ++row)
+                    {
+                        const int top = 44 + row * 75;
+                        const auto& entries = _entries[row];
+                        const auto label = row == 0 ? L"BGM" : L"SFX";
+                        if (entries.empty())
+                            fonts.DrawTextImage(std::wstring(label) + L"  NO ENTRIES", 24, top);
+                        else
+                        {
+                            const auto number = [](int index) {
+                                return (index < 9 ? L"0" : L"") + std::to_wstring(index + 1);
+                            };
+                            const bool playing = row == 0 ? bgmPlaying : sePlaying;
+                            const auto status = playing ? L"   PLAY " + number(_playing[row]) : std::wstring(L"   STOP");
+                            fonts.DrawTextImage(std::wstring(label) + L"  " + number(_selected[row]) + status,
+                                24, top);
+                            fonts.DrawTextImage(entries[_selected[row]].label.substr(0, 31), 24, top + 12, 7);
+                        }
+                        if (row == _row) _owner.Cursor().DrawAt(12, top);
+                        DrawWave(row == 0 ? bgm : se, top + 25, row == 0 ?
+                            DxLib::GetColor(100, 227, 168) : DxLib::GetColor(250, 194, 99));
+                    }
+                    fonts.DrawTextImage(L"UP DOWN  BGM SFX", 16, 198);
+                    fonts.DrawTextImage(L"LEFT RIGHT  NUMBER", 16, 209);
+                    fonts.DrawTextImage(L"A PLAY   X STOP   B BACK", 16, 220);
+                }
+
+                void RenderOverlay() override {}
+                BackdoorMenuPhaseId Id() const noexcept override { return BackdoorMenuPhaseId::SoundTest; }
+                bool Save(core::save::StateWriter&) const override { return false; }
+                bool Load(core::save::StateReader&) override { return false; }
+
+            private:
+                struct Entry
+                {
+                    std::wstring id;
+                    std::wstring label;
+                    std::pair<std::wstring, std::string> source;
+                };
+
+                bool LoadBank()
+                {
+                    systems::audio::AudioConfigLoader bank, menu, demos;
+                    if (!bank.LoadFromFile(std::wstring(MM2H_PROPERTY(DemoStage2SoundProperty))) ||
+                        !menu.LoadFromFile(std::wstring(MM2H_PROPERTY(BackdoorMenuSoundProperty))))
+                        return false;
+
+                    bank.Include(menu);
+                    if (demos.LoadFromFile(L"assets/_exams/audio/json/audio_config.json"))
+                        bank.Include(demos, false);
+                    _entries[0] = MakeEntries(bank.GetBgmConfigs(), true);
+                    _entries[1] = MakeEntries(bank.GetSeConfigs(), false);
+                    return _audio.BeginPreviewBank(std::move(bank));
+                }
+
+                static std::vector<Entry> MakeEntries(const auto& configs, bool omitAliases)
+                {
+                    std::vector<Entry> result;
+                    for (const auto& [id, config] : configs)
+                    {
+                        auto label = utils::utf8_to_wstring(config.famiStudio.song);
+                        std::ranges::replace(label, L'_', L' ');
+                        result.push_back({id, std::move(label), {config.famiStudio.file, config.famiStudio.song}});
+                    }
+                    std::ranges::sort(result, {}, &Entry::id);
+                    // The stage and Debug banks share one BGM under different IDs.
+                    if (omitAliases)
+                    {
+                        std::set<std::pair<std::wstring, std::string>> sources;
+                        std::erase_if(result, [&sources](const auto& entry) {
+                            return !sources.insert(entry.source).second;
+                        });
+                    }
+                    return result;
+                }
+
+                void Stop(int row)
+                {
+                    if (_playing[row] < 0) return;
+                    if (row == 0) _audio.StopBgm();
+                    else _audio.StopSe(_entries[row][_playing[row]].id);
+                    _playing[row] = -1;
+                }
+
+                static void DrawWave(const std::array<float, 480>& samples, int top, unsigned color)
+                {
+                    constexpr int left = 16, right = 240, height = 34;
+                    const int middle = top + height / 2;
+                    DxLib::DrawBox(left, top, right, top + height, DxLib::GetColor(10, 23, 34), TRUE);
+                    DxLib::DrawLine(left, middle, right, middle, DxLib::GetColor(42, 64, 79));
+                    int previous = middle;
+                    for (int x = left + 1; x < right; ++x)
+                    {
+                        const auto index = (x - left) * samples.size() / (right - left);
+                        const auto level = std::clamp(samples[index] * 2.0f, -1.0f, 1.0f);
+                        const int y = middle - static_cast<int>(std::lround(level * (height / 2 - 1)));
+                        DxLib::DrawLine(x - 1, previous, x, y, color);
+                        previous = y;
+                    }
+                }
+
+                BackdoorMenu& _owner;
+                const int _menuIndex;
+                systems::audio::AudioManager& _audio;
+                std::array<std::vector<Entry>, 2> _entries;
+                std::array<int, 2> _selected{};
+                std::array<int, 2> _playing{-1, -1};
+                int _row = 0;
+                bool _loadAttempted = false;
+                bool _ready = false;
+            };
+        }
+
         void TopMenuPhase::Update()
         {
             owner.StarField().UpdateStars();
@@ -107,7 +300,10 @@ namespace mm2hack::apps::scenes
                     0,   // postBlackHold
                     FadeLayerMask::All // layers
                 );
-                owner.QueuePhase(std::make_unique<InsideMenuPhase>(owner, cursorCtl_, cursorPos_), next);
+                if (cursorPos_ == 5)
+                    owner.QueuePhase(std::make_unique<SoundTestPhase>(owner, cursorPos_), next);
+                else
+                    owner.QueuePhase(std::make_unique<InsideMenuPhase>(owner, cursorCtl_, cursorPos_), next);
             }
         }
 

@@ -1831,6 +1831,63 @@ namespace mm2hack::test
                     result = 31;
             }
         }
+        if (result == 0)
+        {
+            apps::systems::audio::AudioManager audio;
+            const std::wstring menu_path = L"assets/sounds/properties/BackdoorMenuSoundProperty.json";
+            AudioConfigLoader bank, menu;
+            if (!bank.LoadFromFile(L"assets/sounds/properties/DemoStage2SoundProperty.json") ||
+                !menu.LoadFromFile(menu_path) || !audio.Initialize(menu_path))
+                result = 32;
+            else
+            {
+                bank.Include(menu);
+                if (!audio.BeginPreviewBank(std::move(bank)))
+                    result = 33;
+                else
+                {
+                    audio.PlayBgm(L"demo_stage_2_bgm");
+                    audio.PlaySe(L"terrible_scatter");
+                    std::array<float, 480> bgm{}, se{};
+                    const auto hasSignal = [](const auto& samples) {
+                        return std::ranges::any_of(samples, [](float sample) { return sample != 0.0f; });
+                    };
+                    using Clock = std::chrono::steady_clock;
+                    const auto deadline = Clock::now() + std::chrono::seconds(2);
+                    bool sawBgm = false, sawSe = false;
+                    do
+                    {
+                        DxLib::ProcessMessage();
+                        audio.Update();
+                        audio.CopyBgmWaveform(bgm);
+                        sawBgm |= hasSignal(bgm);
+                        sawSe |= audio.CopySeWaveform(L"terrible_scatter", se) && hasSignal(se);
+                        if (sawBgm && sawSe) break;
+                        ::Sleep(10);
+                    } while (Clock::now() < deadline);
+                    if (!audio.IsFamiStudioBgmActive() || !sawBgm || !sawSe)
+                        result = 34;
+                    audio.StopSe(L"terrible_scatter");
+                    if (result == 0 && (!audio.IsFamiStudioBgmActive() ||
+                        audio.CopySeWaveform(L"terrible_scatter", se) || hasSignal(se)))
+                        result = 35;
+                    audio.StopBgm();
+                    audio.CopyBgmWaveform(bgm);
+                    if (result == 0 && hasSignal(bgm)) result = 36;
+                    audio.PlayBgm(L"demo_stage_2_bgm");
+                    audio.PlaySe(L"terrible_scatter");
+                    audio.EndPreviewBank();
+                    audio.PlayBgm(L"demo_stage_2_bgm");
+                    audio.PlaySe(L"terrible_scatter");
+                    if (result == 0 && (audio.IsFamiStudioBgmActive() ||
+                        audio.CopySeWaveform(L"terrible_scatter", se)))
+                        result = 37;
+                    audio.PlaySe(L"enter_ring");
+                    if (result == 0 && !audio.CopySeWaveform(L"enter_ring", se))
+                        result = 38;
+                }
+            }
+        }
         DxLib::DxLib_End();
         return result;
     }

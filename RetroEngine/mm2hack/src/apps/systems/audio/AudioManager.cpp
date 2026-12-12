@@ -106,6 +106,9 @@ namespace mm2hack::apps::systems::audio
                 pcm[i] = static_cast<std::int16_t>(std::lround(mix.nextSample(muted, owned) * gain));
             if (DxLib::AddDirectDataSoftSoundPlayer(handle, pcm.data(), needed) != 0)
                 return false;
+            const auto copied = std::min(static_cast<int>(waveform.size()), needed);
+            std::move(waveform.begin() + copied, waveform.end(), waveform.begin());
+            std::copy_n(pcm.begin() + needed - copied, copied, waveform.end() - copied);
             renderedSamples += needed;
             return true;
         }
@@ -113,12 +116,19 @@ namespace mm2hack::apps::systems::audio
         std::wstring trackName;
         nes::Song song;
         nes::ApuMix mix;
+        std::array<std::int16_t, 480> waveform{};
         int handle = -1;
         bool paused = false;
         std::int64_t pausedSample = 0;
         std::int64_t renderedSamples = 0;
         int fadeTotal = 0;
         int fadeRemaining = 0;
+    };
+
+    struct AudioManager::PreviewBank
+    {
+        AudioConfigLoader config;
+        SeManager effects{SeManager::SoundChannelFactory{}};
     };
 
     AudioManager::AudioManager()
@@ -137,6 +147,43 @@ namespace mm2hack::apps::systems::audio
         _famiStudioPlayer.reset();
         _config = std::move(config);
         return true;
+    }
+
+    bool AudioManager::BeginPreviewBank(AudioConfigLoader config)
+    {
+        if (_previousBank) return false;
+        auto bank = std::make_unique<PreviewBank>();
+        if (!AudioInitializer::InitializeAudio(config, bank->effects)) return false;
+
+        StopBgm();
+        _seManager.SwapBank(bank->effects);
+        bank->config = std::exchange(_config, std::move(config));
+        _previousBank = std::move(bank);
+        return true;
+    }
+
+    void AudioManager::EndPreviewBank()
+    {
+        if (!_previousBank) return;
+        StopBgm();
+        _seManager.SwapBank(_previousBank->effects);
+        _config = std::move(_previousBank->config);
+        _previousBank.reset();
+    }
+
+    void AudioManager::CopyBgmWaveform(std::span<float> samples) const
+    {
+        std::ranges::fill(samples, 0.0f);
+        if (!_famiStudioPlayer || _famiStudioPlayer->paused) return;
+        const auto& pcm = _famiStudioPlayer->waveform;
+        const auto count = std::min(samples.size(), pcm.size());
+        std::transform(pcm.end() - count, pcm.end(), samples.begin(),
+            [](auto sample) { return sample / 32768.0f; });
+    }
+
+    bool AudioManager::CopySeWaveform(const std::wstring& name, std::span<float> samples) const
+    {
+        return _seManager.CopyWaveform(name, samples);
     }
 
     bool AudioManager::Initialize(const std::wstring_view configPath)
@@ -399,6 +446,7 @@ namespace mm2hack::apps::systems::audio
         _famiStudioPlayer.reset();
         _config = {};
         _seManager.Release();
+        _previousBank.reset();
         _mutedChannels.clear();
     }
 

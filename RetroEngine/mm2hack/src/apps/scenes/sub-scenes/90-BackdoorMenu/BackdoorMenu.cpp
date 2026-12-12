@@ -196,7 +196,8 @@ namespace mm2hack::apps::scenes
 
     bool BackdoorMenu::CanSaveState() const noexcept
     {
-        return _phase != nullptr && _pendingPhase == nullptr && !_leaving &&
+        return _phase != nullptr && _phaseId != BackdoorMenuPhaseId::SoundTest &&
+            _pendingPhase == nullptr && !_leaving &&
             _nextScene == SceneID::None &&
             _fader.Current() == PhaseFadeController::State::Interactive;
     }

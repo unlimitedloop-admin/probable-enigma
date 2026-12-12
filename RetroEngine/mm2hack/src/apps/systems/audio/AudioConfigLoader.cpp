@@ -216,6 +216,13 @@ namespace mm2hack::apps::systems::audio
         }
     }
 
+    void AudioConfigLoader::Include(const AudioConfigLoader& source, bool includeSe)
+    {
+        _bgmConfigs.insert(source._bgmConfigs.begin(), source._bgmConfigs.end());
+        if (includeSe)
+            _seConfigs.insert(source._seConfigs.begin(), source._seConfigs.end());
+    }
+
     bool AudioConfigLoader::LoadFromFile(const std::wstring& filepath)
     {
         try
