@@ -80,10 +80,16 @@ namespace mm2hack::apps::systems::audio
         std::int64_t PlaybackPosition() const
         {
             if (paused) return pausedSample;
+            const int pending = BufferedSamples();
+            if (pending < 0) return -1;
+            return NormalizePosition(std::max<std::int64_t>(0, renderedSamples - pending));
+        }
+
+        int BufferedSamples() const
+        {
             int buffered = 0;
             const int queued = DxLib::GetStockDataLengthSoftSoundPlayer(handle, &buffered);
-            if (queued < 0) return -1;
-            return NormalizePosition(std::max<std::int64_t>(0, renderedSamples - queued - buffered));
+            return queued < 0 ? -1 : queued + buffered;
         }
 
         double Gain(double gain) const
@@ -95,10 +101,9 @@ namespace mm2hack::apps::systems::audio
             const std::array<bool, kApuVoiceCount>& owned)
         {
             constexpr int targetSamples = nes::sampleRate * 80 / 1000;
-            int buffered = 0;
-            const int queued = DxLib::GetStockDataLengthSoftSoundPlayer(handle, &buffered);
-            if (queued < 0) return false;
-            const int needed = targetSamples - (queued + buffered);
+            const int pending = BufferedSamples();
+            if (pending < 0) return false;
+            const int needed = targetSamples - pending;
             if (needed <= 0) return true;
 
             std::array<std::int16_t, targetSamples> pcm{};
@@ -184,6 +189,11 @@ namespace mm2hack::apps::systems::audio
     bool AudioManager::CopySeWaveform(const std::wstring& name, std::span<float> samples) const
     {
         return _seManager.CopyWaveform(name, samples);
+    }
+
+    int AudioManager::GetBgmBufferedSamples() const
+    {
+        return _famiStudioPlayer ? _famiStudioPlayer->BufferedSamples() : -1;
     }
 
     bool AudioManager::Initialize(const std::wstring_view configPath)

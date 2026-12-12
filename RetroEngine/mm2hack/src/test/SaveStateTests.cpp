@@ -1606,14 +1606,90 @@ namespace mm2hack::test
         }
     }
 
+    namespace
+    {
+        bool InitializeTestAudioBackend()
+        {
+            DxLib::SetWindowVisibleFlag(FALSE);
+            DxLib::SetNotDrawFlag(TRUE);
+            DxLib::SetAlwaysRunFlag(TRUE);
+            DxLib::ChangeWindowMode(TRUE);
+            DxLib::SetOutApplicationLogValidFlag(FALSE);
+            return DxLib::DxLib_Init() >= 0;
+        }
+
+        int TestAudioVolumesAndRelease()
+        {
+            using apps::systems::audio::AudioManager;
+            AudioManager audio;
+            const std::wstring path = L"assets/sounds/properties/DemoStage2SoundProperty.json";
+            if (!audio.Initialize(path)) return 39;
+
+            audio.PlayBgm(L"demo_stage_2_bgm");
+            std::array<float, 480> pcm{};
+            const auto hasSignal = [&] {
+                return std::ranges::any_of(pcm, [](float x) { return x != 0.0f; });
+            };
+            const auto bgmVolumeIs = [&audio](int expected) {
+                BgmTransportState state{};
+                return audio.CaptureBgmState(state) && state.fami_studio_sample.has_value() &&
+                    state.master_volume == expected;
+            };
+            if (!bgmVolumeIs(255)) return 40;
+            audio.SetBgmVolume(50);
+            if (!bgmVolumeIs(128)) return 40;
+            audio.SetMasterVolume(50);
+            if (!bgmVolumeIs(64)) return 40;
+
+            audio.SetEnabled(false);
+            for (int i = 0; i < 15; ++i)
+            {
+                ::Sleep(10);
+                DxLib::ProcessMessage();
+                audio.Update();
+            }
+            audio.CopyBgmWaveform(pcm);
+            if (!bgmVolumeIs(0) || hasSignal()) return 41;
+            audio.SetEnabled(true);
+            audio.SetMasterVolume(100);
+            audio.SetSeVolume(0);
+            audio.PlaySe(L"rock_buster_charge");
+            if (!audio.CopySeWaveform(L"rock_buster_charge", pcm) || hasSignal()) return 42;
+
+            audio.SetSeVolume(100);
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            bool audible = false;
+            do
+            {
+                DxLib::ProcessMessage();
+                audio.Update();
+                audible = audio.CopySeWaveform(L"rock_buster_charge", pcm) && hasSignal();
+                if (!audible) ::Sleep(10);
+            } while (!audible && std::chrono::steady_clock::now() < deadline);
+            if (!audible) return 43;
+            audio.SetEnabled(false);
+            if (!audio.CopySeWaveform(L"rock_buster_charge", pcm) || hasSignal()) return 44;
+
+            audio.Release();
+            audio.CopyBgmWaveform(pcm);
+            if (audio.IsFamiStudioBgmActive() || audio.GetBgmBufferedSamples() >= 0 || hasSignal() ||
+                audio.CopySeWaveform(L"rock_buster_charge", pcm))
+                return 45;
+
+            audio.SetEnabled(true);
+            const std::wstring menu = L"assets/sounds/properties/BackdoorMenuSoundProperty.json";
+            if (!audio.Initialize(menu)) return 46;
+            audio.PlayBgm(L"demo_stage_2_bgm");
+            audio.PlaySe(L"rock_buster_charge");
+            if (audio.IsFamiStudioBgmActive() || audio.CopySeWaveform(L"rock_buster_charge", pcm)) return 47;
+            audio.PlaySe(L"enter_ring");
+            return audio.CopySeWaveform(L"enter_ring", pcm) ? 0 : 48;
+        }
+    }
+
     int RunBgmBackendTests()
     {
-        DxLib::SetWindowVisibleFlag(FALSE);
-        DxLib::SetNotDrawFlag(TRUE);
-        DxLib::SetAlwaysRunFlag(TRUE);
-        DxLib::ChangeWindowMode(TRUE);
-        DxLib::SetOutApplicationLogValidFlag(FALSE);
-        if (DxLib::DxLib_Init() < 0) return 2;
+        if (!InitializeTestAudioBackend()) return 2;
         int result = 0;
         if (result == 0)
         {
@@ -1886,6 +1962,59 @@ namespace mm2hack::test
                     if (result == 0 && !audio.CopySeWaveform(L"enter_ring", se))
                         result = 38;
                 }
+            }
+        }
+        if (result == 0) result = TestAudioVolumesAndRelease();
+        DxLib::DxLib_End();
+        return result;
+    }
+
+    int RunApuLoadCheck()
+    {
+        if (!InitializeTestAudioBackend()) return 2;
+        int result = 0;
+        {
+            using Clock = std::chrono::steady_clock;
+            apps::systems::audio::AudioManager audio;
+            const std::wstring path = L"assets/sounds/properties/DemoStage2SoundProperty.json";
+            if (!audio.Initialize(path))
+                result = 3;
+            else
+            {
+                audio.PlayBgm(L"demo_stage_2_bgm");
+                constexpr std::array effects{
+                    L"rock_buster_charge", L"rock_buster_bang", L"be_damaged", L"landing_thump"
+                };
+                int minPending = audio.GetBgmBufferedSamples();
+                int emptyChecks = 0, tick = 0;
+                auto longestGap = Clock::duration::zero();
+                auto lastUpdate = Clock::now();
+                const auto start = lastUpdate;
+                const auto deadline = start + std::chrono::seconds(12);
+                while (Clock::now() < deadline && minPending >= 0)
+                {
+                    ::Sleep(tick % 60 == 59 ? 35 : 16);
+                    DxLib::ProcessMessage();
+                    if (tick % 12 == 0) audio.PlaySe(effects[(tick / 12) % effects.size()]);
+                    const auto now = Clock::now();
+                    longestGap = std::max(longestGap, now - lastUpdate);
+                    lastUpdate = now;
+                    const int pending = audio.GetBgmBufferedSamples();
+                    minPending = std::min(minPending, pending);
+                    emptyChecks += pending == 0;
+                    audio.Update();
+                    ++tick;
+                }
+                std::ofstream report("apu-load-check.txt");
+                report << "checks=" << tick << '\n'
+                    << "elapsed_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count() << '\n'
+                    << "longest_update_gap_ms=" << std::chrono::duration<double, std::milli>(longestGap).count() << '\n'
+                    << "min_buffered_samples=" << minPending << '\n'
+                    << "empty_queue_checks=" << emptyChecks << '\n';
+                report.flush();
+                if (!report) result = 4;
+                else if (minPending < 0 || !audio.IsFamiStudioBgmActive()) result = 5;
+                else if (emptyChecks > 0) result = 6;
             }
         }
         DxLib::DxLib_End();

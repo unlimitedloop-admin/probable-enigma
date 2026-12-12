@@ -36,6 +36,8 @@ INT APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
     if (testOption == L"--bgm-backend-tests")
         return mm2hack::test::RunBgmBackendTests();
+    if (testOption == L"--apu-load-check")
+        return mm2hack::test::RunApuLoadCheck();
 
     // Initialize the application environment.
     Bootstrapper(lpCmdLine);

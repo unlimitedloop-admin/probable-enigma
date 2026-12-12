@@ -42,6 +42,8 @@ namespace mm2hack::apps::systems::audio
         bool BeginPreviewBank(AudioConfigLoader config);
         void EndPreviewBank();
         void CopyBgmWaveform(std::span<float> samples) const;
+        // PCM samples awaiting playback. Negative if unavailable.
+        int GetBgmBufferedSamples() const;
         bool CopySeWaveform(const std::wstring& name, std::span<float> samples) const;
 
         // ==== Controlling BGM ====
