@@ -139,6 +139,7 @@ namespace mm2hack::apps::systems::audio
         bool _gamePaused = false;
         bool _resumePending = false;
         std::set<std::pair<SoundChip, int>> _mutedChannels; // Set of muted channels (chip, index)
+        std::array<bool, kApuVoiceCount> _mutedBySettings{};
 
         bool _enabled = true;
     };

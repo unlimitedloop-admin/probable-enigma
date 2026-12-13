@@ -349,14 +349,15 @@ namespace mm2hack::apps::systems::audio
     {
         _masterVolume = std::clamp(volume, 0, MAX_VOLUME);
 
-        for (std::size_t index = 0; index < kApuVoiceCount; ++index)
-        {
-            const ApuVoice voice = static_cast<ApuVoice>(index);
-            const ApuVoiceOwner* owner = _voiceArbiter.GetOwner(voice);
-            if (owner == nullptr) continue;
+        for (const auto& entry : _channelToSeName)
+            applyVoiceVolume_(static_cast<ApuVoice>(entry.first));
+    }
 
-            applyVoiceVolume_(voice);
-        }
+    void SeManager::SetMutedVoices(const std::array<bool, kApuVoiceCount>& muted)
+    {
+        if (_mutedVoices == muted) return;
+        _mutedVoices = muted;
+        SetMasterVolume(_masterVolume);
     }
 
     bool SeManager::CaptureState(SeTransportState& state) const
@@ -529,7 +530,7 @@ namespace mm2hack::apps::systems::audio
     {
         const std::size_t index = ToIndex(voice);
         if (index >= _logicalVolumes.size()) return;
-        const int adjusted_volume = (_logicalVolumes[index] * _masterVolume) / MAX_VOLUME;
+        const int adjusted_volume = _mutedVoices[index] ? 0 : (_logicalVolumes[index] * _masterVolume) / MAX_VOLUME;
         _seChannels.SetVolume(static_cast<int>(index), adjusted_volume);
     }
 

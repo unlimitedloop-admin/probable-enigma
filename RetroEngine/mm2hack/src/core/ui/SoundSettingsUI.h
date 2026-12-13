@@ -8,8 +8,11 @@
 //==============================================================================
 #pragma once
 
+#include <array>
 #include <string>
 #include <Windows.h>
+
+#include "apps/systems/audio/ApuVoice.h"
 
 namespace mm2hack::core::ui
 {
@@ -43,6 +46,7 @@ namespace mm2hack::core::ui
         HWND _slider_se;
         HWND _check_sound_enabled;
         HWND _combo_source;
+        std::array<HWND, apps::systems::audio::kApuVoiceCount> _voiceChecks{};
 
         mutable ULONGLONG _last_update_tick = 0;
         const ULONGLONG kUpdateInterval = 30;       // Update interval in milliseconds

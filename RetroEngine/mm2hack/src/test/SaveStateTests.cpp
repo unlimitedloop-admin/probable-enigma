@@ -55,6 +55,7 @@
 #include "apps/world/entity/enemy/EnemyEntity.h"
 #include "apps/world/entity/effects/ProjectileEntity.h"
 #include "apps/world/session/PlayerSession.h"
+#include "config/SoundConfig.h"
 #include "core/assembly/InputTypes.h"
 #include "core/assembly/StateProvider.h"
 #include "core/save/SaveData.h"
@@ -1311,6 +1312,36 @@ namespace mm2hack::test
                 L"SE-only resume continues at the stepped sample");
         }
 
+        void TestSeVoiceMute(TestRunner& runner)
+        {
+            SeManager se([] { return std::make_unique<FakeSoundChannel>(); });
+            constexpr auto pulse = ApuVoice::Pulse2;
+            constexpr auto noise = ApuVoice::Noise;
+            constexpr auto pulseIndex = apps::systems::audio::ToIndex(pulse);
+            runner.Check(se.LoadSe(L"two voices", {255, 255}, {pulse, noise}, {},
+                {{10, 20, 30}, {50, 60, 70}}, 48000, SeRestorePolicy::Continuous, 0),
+                L"load multi-voice SE for channel mute");
+
+            se.PlaySe(L"two voices");
+            se.Pause();
+            auto muted = std::array<bool, apps::systems::audio::kApuVoiceCount>{};
+            muted[pulseIndex] = true;
+            se.SetMutedVoices(muted);
+            se.BeginFramePause();
+            se.Resume();
+
+            std::array<SeManager::FrameSample, 1> samples{};
+            se.MixPausedFrame(samples, 48000);
+            runner.Check(samples[0].pcm == 50 && se.IsVoiceOwnedBySe(pulse) && se.IsVoiceOwnedBySe(noise),
+                L"muted SE voice still advances and owns its channel while the other voice plays");
+
+            muted[pulseIndex] = false;
+            se.SetMutedVoices(muted);
+            samples = {};
+            se.MixPausedFrame(samples, 48000);
+            runner.Check(samples[0].pcm == 80, L"enabling a stepped SE voice resumes at its current sample");
+        }
+
         void TestSeTransportState(TestRunner& runner)
         {
             const auto channel_factory = []()
@@ -1775,6 +1806,49 @@ namespace mm2hack::test
                 return 56;
             return 0;
         }
+
+        int TestBgmVoiceMute()
+        {
+            using apps::systems::audio::AudioManager;
+            using apps::systems::audio::SoundChip;
+            AudioManager audio;
+            const std::wstring path = L"assets/sounds/properties/DemoStage2SoundProperty.json";
+            if (!audio.Initialize(path)) return 59;
+
+            config::SoundConfig settings;
+            settings.voiceEnabled.fill(false);
+            audio.ApplyConfig(settings);
+            audio.Release();
+            if (!audio.Initialize(path)) return 59;
+            audio.PlayBgm(L"demo_stage_2_bgm");
+            std::array<float, 480> wave{};
+            audio.CopyBgmWaveform(wave);
+            const auto hasSignal = [&] {
+                return std::ranges::any_of(wave, [](float sample) { return sample != 0.0f; });
+            };
+            if (!audio.IsFamiStudioBgmActive() || hasSignal()) return 60;
+
+            for (std::size_t index = 0; index < settings.voiceEnabled.size(); ++index)
+                audio.MuteChannel(SoundChip::APU, static_cast<int>(index), true);
+            settings.voiceEnabled.fill(true);
+            audio.ApplyConfig(settings);
+            audio.PlayBgm(L"demo_stage_2_bgm");
+            audio.CopyBgmWaveform(wave);
+            if (hasSignal()) return 61;
+
+            for (std::size_t index = 0; index < settings.voiceEnabled.size(); ++index)
+                audio.MuteChannel(SoundChip::APU, static_cast<int>(index), false);
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            do
+            {
+                ::Sleep(10);
+                DxLib::ProcessMessage();
+                audio.Update();
+                audio.CopyBgmWaveform(wave);
+                if (hasSignal()) return 0;
+            } while (std::chrono::steady_clock::now() < deadline);
+            return 62;
+        }
     }
 
     int RunBgmBackendTests()
@@ -2056,6 +2130,7 @@ namespace mm2hack::test
         }
         if (result == 0) result = TestAudioVolumesAndRelease();
         if (result == 0) result = TestAudioFrameStep();
+        if (result == 0) result = TestBgmVoiceMute();
         DxLib::DxLib_End();
         return result;
     }
@@ -2137,6 +2212,7 @@ namespace mm2hack::test
             TestBgmTransportState(runner);
             TestSePcmLoadFailure(runner);
             TestPausedSeFrame(runner);
+            TestSeVoiceMute(runner);
             TestSePcmRestoreBounds(runner);
             TestSeTransportState(runner);
             TestSaveFileEnvelope(runner);

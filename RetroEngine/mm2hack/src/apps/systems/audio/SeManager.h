@@ -75,6 +75,7 @@ namespace mm2hack::apps::systems::audio
         void Update();
         // Volume control
         void SetMasterVolume(int volume);
+        void SetMutedVoices(const std::array<bool, kApuVoiceCount>& muted);
 
         // Capture, validate, and restore backend-independent continuous SE transport.
         bool CaptureState(SeTransportState& state) const;
@@ -117,6 +118,7 @@ namespace mm2hack::apps::systems::audio
         std::unordered_map<std::wstring, SeData> _seData;           // Name -> SE data
         std::unordered_map<int, std::wstring> _channelToSeName;     // Channel index -> SE name mapping
         std::array<int, kApuVoiceCount> _logicalVolumes{};          // Per-voice volume before SE master volume
+        std::array<bool, kApuVoiceCount> _mutedVoices{};
         std::array<bool, kApuVoiceCount> _pausedVoices{};           // Per-voice logical pause state
         std::array<double, kApuVoiceCount> _framePositions{};
         bool _framePaused = false;

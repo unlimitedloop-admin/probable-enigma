@@ -616,6 +616,9 @@ namespace mm2hack::apps::systems::audio
         SetBgmVolume(cfg.bgm);
         SetSeVolume(cfg.se);
         SetEnabled(cfg.enabled);
+        for (std::size_t index = 0; index < _mutedBySettings.size(); ++index)
+            _mutedBySettings[index] = !cfg.voiceEnabled[index];
+        _seManager.SetMutedVoices(_mutedBySettings);
         traceEvent_("volume");
     }
 
@@ -664,10 +667,10 @@ namespace mm2hack::apps::systems::audio
 
     std::array<bool, kApuVoiceCount> AudioManager::famiStudioMutedVoices_() const
     {
-        std::array<bool, kApuVoiceCount> muted{};
+        auto muted = _mutedBySettings;
         for (std::size_t i = 0; i < muted.size(); ++i)
         {
-            muted[i] = _mutedChannels.contains({SoundChip::APU, static_cast<int>(i)});
+            muted[i] = muted[i] || _mutedChannels.contains({SoundChip::APU, static_cast<int>(i)});
         }
         return muted;
     }
