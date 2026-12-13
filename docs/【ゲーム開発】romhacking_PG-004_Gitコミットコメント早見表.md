@@ -263,3 +263,9 @@
 
 ***
 
+✅ **サフィックス**
+
+*   Codex で編集されたコードには `Co-authored-by: Codex <noreply@openai.com>` を付与する。
+*   Claude Code で編集されたコードには `Co-Authored-By: Claude [AI model name and version] <noreply@anthropic.com>` を付与する。
+
+***
