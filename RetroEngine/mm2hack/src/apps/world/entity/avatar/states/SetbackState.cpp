@@ -3,6 +3,7 @@
 #include "SetbackState.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "apps/systems/physics/ITerrainProbe.h"
 #include "apps/world/entity/avatar/abilities/MovementAbilities.h"
@@ -67,13 +68,19 @@ namespace mm2hack::apps::world::entity::avatar::states
         if (!_airborne)
         {
             const double dir = -static_cast<double>(cx.facingLR); // retreat: opposite of facing
-            const double requested_dx = kGroundRetreatPxPerFrame * dir;
+            // Redirect an existing slide without turning knockback into new momentum.
+            cx.iceMomentum = abilities::standing_on_ice(cx)
+                ? dir * std::abs(cx.iceMomentum)
+                : 0.0;
+            const double requested_dx = dir * std::max(kGroundRetreatPxPerFrame, std::abs(cx.iceMomentum));
+            abilities::orient_movement_probes(cx, t, static_cast<int>(dir));
             const auto h_hit = cx.terrain->SweepHorizontal(cx.probes, requested_dx);
             cx.vel.x = h_hit.hit ? h_hit.maxDistanceX : requested_dx;
-            cx.vel.y = 0.0;
+            abilities::subject_to_gravity_on_ground(cx, t);
         }
         else
         {
+            abilities::decay_ice_momentum(cx, true, false);
             cx.vel.x = 0.0;
             if (_rising)
             {
@@ -85,24 +92,20 @@ namespace mm2hack::apps::world::entity::avatar::states
             {
                 cx.vel.y = kAirFallPxPerFrame;
             }
+        }
 
-            const auto v_hit = cx.terrain->SweepVertical(cx.probes, cx.vel);
-            if (v_hit.hit)
-            {
-                cx.vel.y = v_hit.maxDistanceY;
-                const bool now_grounded = (v_hit.kind == systems::physics::VHitKind::Floor);
-                if (now_grounded && !cx.onGround)
-                {
-                    // Landed before the 28 frames were up -- convert to ground
-                    // mode (both movement and the tile cycle below key off
-                    // _airborne) and keep going for the remaining frames,
-                    // retreating like a knockback that started grounded,
-                    // instead of ending early or handing off to Hovering
-                    // while already touching the floor.
-                    _airborne = false;
-                }
-                cx.onGround = now_grounded;
-            }
+        // Probe at the actual retreat destination, including on the last stun frame.
+        const auto v_hit = cx.terrain->SweepVertical(cx.probes, cx.vel);
+        if (v_hit.hit)
+        {
+            cx.vel.y = v_hit.maxDistanceY;
+        }
+        cx.onGround = v_hit.hit && v_hit.kind == systems::physics::VHitKind::Floor;
+        cx.justLanded = _airborne && cx.onGround;
+        _airborne = !cx.onGround;
+        if (cx.onGround)
+        {
+            _rising = false;
         }
 
         const auto& body_cycle = _airborne ? kAirCycle : kGroundCycle;

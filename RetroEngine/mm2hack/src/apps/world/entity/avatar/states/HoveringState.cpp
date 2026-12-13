@@ -57,7 +57,8 @@ namespace mm2hack::apps::world::entity::avatar::states
 
         if (in->IsPressed(JPBTN::LEFT))  cx.facingLR = AvatarDirection::Left;
         if (in->IsPressed(JPBTN::RIGHT)) cx.facingLR = AvatarDirection::Right;
-        cx.probes.swapFrontLR(cx, t.probeOffsets); // Update front/rear probes based on facing direction.
+        apply_ice_momentum(cx, intent, false, true, intent.active);
+        orient_movement_probes(cx, t, intent.dirSign);
 
         apply_air_control(cx, intent);
         apply_air_move(cx, intent);

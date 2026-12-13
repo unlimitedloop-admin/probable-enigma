@@ -8,10 +8,12 @@
 //==============================================================================
 #pragma once
 
+#include <cmath>
 #include <cstdlib>
 
 #include "apps/foundation/math/CoordinateTypes.h"
 #include "apps/systems/physics/ITerrainProbe.h"
+#include "apps/systems/physics/TileAttribute.h"
 #include "apps/systems/scrolling/atomic/ScrollTypes.h"
 #include "apps/world/entity/avatar/AvatarStatus.h"
 #include "apps/world/entity/avatar/PlayerContext.h"
@@ -104,6 +106,68 @@ namespace mm2hack::apps::world::entity::avatar::abilities
         return AirMoveIntent{ 0, 0.0, false };
     }
 
+    inline bool standing_on_ice(const PlayerContext& cx)
+    {
+        using systems::physics::TileAttribute;
+        if (!cx.onGround) return false;
+
+        // The center decides at seams. Use the outer feet when overhanging a ledge.
+        const auto& feet = cx.probes.bottomLine;
+        const double y = feet.middlePoint.y + 1.0;
+        const auto center = cx.terrain->AttributeAt(feet.middlePoint.x, y);
+        if (Has(center, TileAttribute::Solid) || Has(center, TileAttribute::OneWayPlatform) ||
+            Has(center, TileAttribute::Ladder))
+        {
+            return Has(center, TileAttribute::Ice);
+        }
+        return Has(cx.terrain->AttributeAt(feet.frontPoint.x, y), TileAttribute::Ice) ||
+               Has(cx.terrain->AttributeAt(feet.behindPoint.x, y), TileAttribute::Ice);
+    }
+
+    inline void decay_ice_momentum(PlayerContext& cx, bool airborne, bool steering)
+    {
+        const double drag = airborne ? 128.0 : (steering ? 4.0 : 2.0);
+        const double speed = std::abs(cx.iceMomentum) - drag / 256.0;
+        cx.iceMomentum = speed < 0.5 ? 0.0 : std::copysign(speed, cx.iceMomentum);
+    }
+
+    // Store signed speed before collision limits this frame's displacement.
+    template<class Intent>
+    inline void apply_ice_momentum(PlayerContext& cx, Intent& intent, bool onIce, bool airborne, bool steering)
+    {
+        if (!onIce && !airborne)
+        {
+            cx.iceMomentum = 0.0;
+            return;
+        }
+
+        const double previous = std::abs(cx.iceMomentum);
+        const double requested = intent.active ? intent.speed * intent.dirSign : 0.0;
+        if (previous == 0.0 || (onIce && requested * cx.iceMomentum > 0.0 && intent.speed >= previous))
+        {
+            cx.iceMomentum = onIce ? requested : 0.0;
+            return;
+        }
+
+        decay_ice_momentum(cx, airborne, steering);
+        if (cx.iceMomentum != 0.0)
+        {
+            intent = Intent{ cx.iceMomentum < 0.0 ? -1 : 1, std::abs(cx.iceMomentum), true };
+        }
+    }
+
+    // Keep the sprite facing the input while sweeping toward the actual movement.
+    inline void orient_movement_probes(PlayerContext& cx, const PlayerTuning& t, int sign)
+    {
+        const auto facing = cx.facingLR;
+        if (sign != 0)
+        {
+            cx.facingLR = sign < 0 ? AvatarDirection::Left : AvatarDirection::Right;
+        }
+        cx.probes.swapFrontLR(cx, t.probeOffsets);
+        cx.facingLR = facing;
+    }
+
     // *apply_ground_move; X-axis movement for ground
     inline void apply_ground_move(PlayerContext& cx, const GroundMoveIntent& intent)
     {
@@ -139,6 +203,7 @@ namespace mm2hack::apps::world::entity::avatar::abilities
         }
         // Add jump impulse.
         set_jump_velocity(cx.vel, t.jumpImpulse);
+        cx.onGround = false;
         return true;
     }
 

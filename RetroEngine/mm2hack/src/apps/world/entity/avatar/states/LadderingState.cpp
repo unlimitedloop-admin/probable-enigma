@@ -60,6 +60,7 @@ namespace mm2hack::apps::world::entity::avatar::states
 
     AvatarStatus LadderingState::Update(PlayerContext& cx, StateProvider* in, const PlayerTuning& t, double /*dt*/)
     {
+        cx.iceMomentum = 0.0;
         using namespace abilities;
         using namespace systems::scrolling::atomic;
         // Climb movement

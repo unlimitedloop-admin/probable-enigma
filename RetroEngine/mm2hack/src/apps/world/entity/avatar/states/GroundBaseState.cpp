@@ -84,8 +84,11 @@ namespace mm2hack::apps::world::entity::avatar::states
         if (in->IsPressed(JPBTN::LEFT)) { cx.facingLR = AvatarDirection::Left; }
         if (in->IsPressed(JPBTN::RIGHT)) { cx.facingLR = AvatarDirection::Right; }
 
-        // Update front/rear probes based on facing direction.
         cx.probes.swapFrontLR(cx, t.probeOffsets);
+        const bool onIce = standing_on_ice(cx);
+        const bool steering = in->IsPressed(JPBTN::LEFT) || in->IsPressed(JPBTN::RIGHT);
+        apply_ice_momentum(cx, intent, onIce, false, steering);
+        orient_movement_probes(cx, t, intent.dirSign);
 
         // X-axis ground movement. Check horizontal collisions.
         const double dx = intent.speed * static_cast<double>(intent.dirSign);

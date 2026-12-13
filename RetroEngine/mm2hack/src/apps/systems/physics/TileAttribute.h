@@ -26,6 +26,7 @@ namespace mm2hack::apps::systems::physics
         Water             = 1 << 5,     // water area (slow/float trigger)
         Damage            = 1 << 6,     // obstacle wall [extended blockage]
         ReflectProjectile = 1 << 7,     // reflect wall [extended blockage]
+        Ice               = 1 << 9,     // slippery surface
         NoCollision       = 1 << 8      // no collision (decoration)
     };
 

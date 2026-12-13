@@ -75,7 +75,7 @@ namespace mm2hack::apps::world::entity::avatar
 
     public:
         using ScrollDir                 = systems::scrolling::atomic::PageScroll::Dir;
-        static constexpr std::uint16_t kStateVersion{ 1 };
+        static constexpr std::uint16_t kStateVersion{ 3 };
         // Total invincibility on taking a hit, including the 28-frame
         // knockback (states::SetbackState::kDurationFrames) at the start of
         // it -- see tickInvincibility_(). The remaining 56 frames are the
@@ -168,6 +168,7 @@ namespace mm2hack::apps::world::entity::avatar
         [[nodiscard]] PlayerFrameOutput TakeFrameOutput() noexcept;
 
         // ===== public parameters =====
+        double _iceMomentum{};
         bool onGround{ false };                                     // Is on the ground?
         AvatarDirection facingLR{ AvatarDirection::Right };         // Player direction: -1: left, +1: right
         int texture{ 0 };                                           // baseTexture + attackTexture

@@ -50,6 +50,7 @@ namespace mm2hack::apps::world::entity::avatar::states
 
     AvatarStatus DashingState::Update(PlayerContext& cx, StateProvider* in, const PlayerTuning& t, double)
     {
+        cx.iceMomentum = 0.0;
         using namespace abilities;
 
         const bool has_direction_input =

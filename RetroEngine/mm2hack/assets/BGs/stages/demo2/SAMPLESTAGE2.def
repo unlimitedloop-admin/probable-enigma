@@ -16,7 +16,7 @@
       "y": 0,
       "z": 0,
       "enabled": true,
-      "remarks": "Z:1\u3068\u306E\u30EB\u30FC\u30D7\u5206\u5C90\u70B9"
+      "remarks": "Z:1\u3068\u306E\u30EB\u30FC\u30D7\u5206\u5C90\u70B9\u3001\u6D41\u6C34\u30A2\u30CB\u30E1"
     },
     {
       "roomId": 1,
@@ -52,29 +52,36 @@
       "y": 2,
       "z": 0,
       "enabled": true,
-      "remarks": "\u6D41\u6C34\u30A2\u30CB\u30E1\u30FC\u30B7\u30E7\u30F3"
+      "remarks": "\u6D41\u6C34\u30A2\u30CB\u30E1"
     },
     {
       "roomId": 6,
-      "x": 3,
+      "x": 4,
       "y": 2,
       "z": 0,
       "enabled": true
     },
     {
       "roomId": 7,
-      "x": 3,
+      "x": 5,
       "y": 2,
       "z": 0,
       "enabled": true
     },
     {
       "roomId": 8,
-      "x": 3,
+      "x": 6,
       "y": 2,
       "z": 0,
       "enabled": true,
       "remarks": "\u4E0A\u306E\u53F0\u306B\u4F55\u304B\u306E\u30A2\u30A4\u30C6\u30E0\u3092\u914D\u7F6E"
+    },
+    {
+      "roomId": 9,
+      "x": 6,
+      "y": 3,
+      "z": 0,
+      "enabled": true
     }
   ],
   "entities": [

@@ -48,6 +48,7 @@ namespace mm2hack::apps::world::entity::avatar
             !writer.WriteU8(invincible_frames_remaining) ||
             !writer.WriteBool(damage_effect.visible) ||
             !writer.WriteI32(damage_effect.texture) ||
+            !writer.WriteF64(ice_momentum) ||
             !writer.WriteBool(on_ground) ||
             !writer.WriteI32(static_cast<std::int32_t>(facing)) ||
             !writer.WriteI32(base_texture) || !writer.WriteI32(attack_texture) ||
@@ -103,6 +104,7 @@ namespace mm2hack::apps::world::entity::avatar
             !reader.ReadU8(loaded.invincible_frames_remaining) ||
             !reader.ReadBool(loaded.damage_effect.visible) ||
             !reader.ReadI32(loaded.damage_effect.texture) ||
+            !reader.ReadF64(loaded.ice_momentum) ||
             !reader.ReadBool(loaded.on_ground) ||
             !reader.ReadI32(encoded_facing) ||
             !reader.ReadI32(loaded.base_texture) ||
@@ -204,7 +206,7 @@ namespace mm2hack::apps::world::entity::avatar
             (attack.charging ? charge.phase != ChargePhase::Idle
                              : charge.phase == ChargePhase::Idle);
 
-        return kinematic.IsValid() &&
+        return kinematic.IsValid() && std::isfinite(ice_momentum) &&
             hp >= 0 && hp <= PlayerVitalityTuning{}.maxHp &&
             invincible_frames_remaining <= 84 &&
             (facing == AvatarDirection::Left || facing == AvatarDirection::Right) &&

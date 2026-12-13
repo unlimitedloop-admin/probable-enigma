@@ -6,6 +6,8 @@
 
 #include "apps/rendering/sprite/SpriteManager.h"
 #include "apps/runtime/GameContext.h"
+#include "apps/systems/combat/DamageTable.h"
+#include "apps/systems/combat/HealthComponent.h"
 #include "apps/systems/physics/CollisionLayer.h"
 #include "apps/systems/physics/IAttackInfo.h"
 #include "apps/systems/physics/TileAttribute.h"
@@ -72,6 +74,7 @@ namespace mm2hack::apps::world::entity::avatar
             .hp = _health.CurrentHP(),
             .invincible_frames_remaining = _invincible_frames_remaining,
             .damage_effect = _damage_effect,
+            .ice_momentum = _iceMomentum,
             .on_ground = onGround,
             .facing = facingLR,
             .base_texture = baseTexture,
@@ -115,6 +118,7 @@ namespace mm2hack::apps::world::entity::avatar
         _invincible_frames_remaining = state.invincible_frames_remaining;
         _damage_effect = state.damage_effect;
         _pending_knockback_hit = false;
+        _iceMomentum = state.ice_momentum;
         onGround = state.on_ground;
         facingLR = state.facing;
         baseTexture = state.base_texture;
@@ -156,7 +160,7 @@ namespace mm2hack::apps::world::entity::avatar
     PlayerContext PlayerEntity::makeContext_()
     {
         return PlayerContext{
-            pos, vel,
+            pos, vel, _iceMomentum,
             onGround, /* justLanded */ false, /* isHitCeiling */ false, /* prevOnGround */ onGround, facingLR,
             baseTexture, /* textureAdd */ 0, /* damageEffectTile */ -1, _anime_stepper, /* probes */ _probes, /* prelimProbes */ _probes,
             _page_origin_px, _terrain_probe, _ladder_service, /* lockClimbMove */ false, _v_bounds, _scroll_rules, _scroll_page_index,

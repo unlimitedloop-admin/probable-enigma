@@ -25,7 +25,10 @@ namespace mm2hack::apps::resources::stages
 
     constexpr TileAttributeRange STAGE2_TILEATTRIBUTES[] = {
         {  0,  31, TileAttribute::Empty },
-        { 32,  95, TileAttribute::Solid },
+        { 32,  76, TileAttribute::Solid },
+        { 77,  79, TileAttribute::Solid | TileAttribute::Ice },
+        { 80,  93, TileAttribute::Solid },
+        { 94,  95, TileAttribute::Solid | TileAttribute::Ice },
         { 96, 101, TileAttribute::Ladder },
         {112, 115, TileAttribute::OneWayPlatform },
 

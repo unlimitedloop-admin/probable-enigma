@@ -46,6 +46,7 @@ namespace mm2hack::apps::world::entity::avatar
     {
         Vec2& pos;                                          // x/y position
         Vec2& vel;                                          // x/y velocity
+        double& iceMomentum;
         bool& onGround;                                     // Is the avatar on the ground?
         bool justLanded{ false };                           // Did the avatar just land this frame?
         bool isHitCeiling{ false };                         // Is the avatar hitting the ceiling?

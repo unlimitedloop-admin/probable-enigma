@@ -33,6 +33,7 @@ namespace mm2hack::apps::world::entity::avatar
         std::int32_t hp{ 0x1C };  // See avatar::PlayerVitalityTuning::maxHp for the default's source
         std::uint8_t invincible_frames_remaining{ 0 };  // See PlayerEntity::kInvincibleFrames
         DamageEffectDrawInfo damage_effect{};
+        double ice_momentum{};
         bool on_ground{};
         AvatarDirection facing{ AvatarDirection::Right };
         std::int32_t base_texture{};
