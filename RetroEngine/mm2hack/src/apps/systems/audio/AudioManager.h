@@ -74,10 +74,11 @@ namespace mm2hack::apps::systems::audio
         // Output current BGM master volume to debug log
         void OutputBGMMasterVolume();
 
-        // Pause a all sounds
+        // Pause or resume the game audio transport.
         void Pause();
-        // Resume a all sounds
         void Resume();
+        int PlayPausedFrame(double deltaSeconds);
+        bool UpdateFrameOutput();
         // Pause SE playback only (BGM keeps playing) -- e.g. across a page-scroll
         // transition, so a continuous SE (the charge loop) doesn't keep advancing
         // while gameplay itself is frozen.
@@ -91,7 +92,7 @@ namespace mm2hack::apps::systems::audio
         // Capture, validate, and restore configured continuous SE instances.
         bool CaptureSeState(SeTransportState& state) const;
         bool ValidateSeState(const SeTransportState& state) const;
-        bool RestoreSeState(const SeTransportState& state);
+        bool RestoreSeState(const SeTransportState& state, bool preserveSePause);
 
         // Enable / disable all sounds
         void SetEnabled(bool enabled);
@@ -115,6 +116,8 @@ namespace mm2hack::apps::systems::audio
         struct FamiStudioPlayer;
         struct PreviewBank;
         struct PlaybackTrace;
+        struct FrameOutput;
+        void resumeTransport_();
         void traceEvent_(std::string_view event, const std::wstring& id = {}, int pending = -1);
         double famiStudioGain_() const;
         std::array<bool, kApuVoiceCount> famiStudioMutedVoices_() const;
@@ -131,6 +134,10 @@ namespace mm2hack::apps::systems::audio
         std::unique_ptr<PreviewBank> _previousBank;
         std::unique_ptr<FamiStudioPlayer> _famiStudioPlayer;
         std::unique_ptr<PlaybackTrace> _playbackTrace;
+        std::unique_ptr<FrameOutput> _frameOutput;
+        double _frameSampleRemainder = 0.0;
+        bool _gamePaused = false;
+        bool _resumePending = false;
         std::set<std::pair<SoundChip, int>> _mutedChannels; // Set of muted channels (chip, index)
 
         bool _enabled = true;

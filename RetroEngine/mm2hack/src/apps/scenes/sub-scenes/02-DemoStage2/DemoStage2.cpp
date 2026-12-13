@@ -334,7 +334,7 @@ namespace mm2hack::apps::scenes
         _nextScene = SceneID::None;
         _nextParams = {};
         _fader.RestoreInteractive(*_resource);
-        return audio.RestoreSeState(state.se) &&
+        return audio.RestoreSeState(state.se, phase->IsScrollLocked()) &&
             audio.RestoreBgmState(state.bgm);
     }
 

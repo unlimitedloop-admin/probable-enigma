@@ -106,6 +106,10 @@ namespace mm2hack::core::winapi
 
         auto setGameState = [](GameState state)
         {
+            auto& context = apps::runtime::GameContext::GetInstance();
+            if (context.IsInitialized() && GameStateManager::GetInstance().Is(GameState::Paused) &&
+                state != GameState::Paused)
+                context.GetResourceManager().GetAudioManager().Resume();
             GameStateManager::GetInstance().SetState(state);
             WindowManager::GetInstance().UpdateMenuBarState();
         };
@@ -524,9 +528,9 @@ namespace mm2hack::core::winapi
 
         case VK_OEM_102:
             // VK_OEM_102 is the key next to the left Shift key on Japanese keyboards. (backslash key)
-            if (core::overlay::PauseManager::IsPaused())
+            if (gameState.Is(GameState::Paused) && gameContext.IsInitialized())
             {
-                // One step frame forward and resume if currently paused.
+                // Advance one frame while remaining paused.
                 apps::runtime::GameContext::GetInstance().Time().StepOneFrame();
             }
             break;

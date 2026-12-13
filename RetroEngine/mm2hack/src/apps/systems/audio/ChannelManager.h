@@ -46,6 +46,8 @@ namespace mm2hack::apps::systems::audio
         // Get and set playback position in milliseconds.
         std::int64_t GetPositionMilliseconds(int channelIndex) const;
         void SetPositionMilliseconds(int channelIndex, std::int64_t position);
+        std::int64_t GetPositionSamples(int channelIndex, int sampleRate) const;
+        void PreparePausedSamples(int channelIndex, std::int64_t position, int sampleRate);
 
         // Start fade effect for the specified channel
         void StartFade(int channelIndex, int targetVolume, int durationFrames);

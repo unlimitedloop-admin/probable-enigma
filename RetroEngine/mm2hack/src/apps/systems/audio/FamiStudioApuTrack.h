@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <numbers>
 #include <numeric>
 #include <regex>
@@ -378,13 +379,13 @@ namespace mm2hack::apps::systems::audio::nes
         ApuTrack(const Song& song, ApuVoice voice, bool preservePulsePhase = false,
             int pulseSampleRate = sampleRate)
             : _song(song), _voice(voice), _preservePulsePhase(preservePulsePhase),
-              _outputRate(voice == ApuVoice::Pulse1 || voice == ApuVoice::Pulse2 ? pulseSampleRate : sampleRate),
-              _events(song.slots)
+              _outputRate(voice == ApuVoice::Pulse1 || voice == ApuVoice::Pulse2 ? pulseSampleRate : sampleRate)
         {
+            auto eventTable = std::make_shared<EventTable>(song.slots);
             const auto& channel = song.channels.at(ToIndex(voice));
             for (const auto& [slot, name] : channel.instances)
             {
-                auto& events = _events.at(slot);
+                auto& events = eventTable->at(slot);
                 for (const auto& event : channel.patterns.at(name))
                 {
                     const int row = number(event, "Time", -1);
@@ -400,6 +401,7 @@ namespace mm2hack::apps::systems::audio::nes
                     events.emplace(row, &event);
                 }
             }
+            _events = std::move(eventTable);
             _dpcm = {};
             _dpcmUntil = 0;
         }
@@ -407,7 +409,7 @@ namespace mm2hack::apps::systems::audio::nes
         VoiceFrame nextFrame()
         {
             if (_slot == _song.slots) return {};
-            const auto [begin, end] = _events[_slot].equal_range(_row);
+            const auto [begin, end] = (*_events)[_slot].equal_range(_row);
             if (_voice == ApuVoice::Dpcm)
             {
                 _state = {};
@@ -497,7 +499,8 @@ namespace mm2hack::apps::systems::audio::nes
         ApuVoice _voice;
         const bool _preservePulsePhase;
         const int _outputRate;
-        std::vector<std::multimap<int, const Fields*>> _events;
+        using EventTable = std::vector<std::multimap<int, const Fields*>>;
+        std::shared_ptr<const EventTable> _events;
         ToneSequencer _sequencer;
         PulseOscillator _oscillator;
         TriangleOscillator _triangle;

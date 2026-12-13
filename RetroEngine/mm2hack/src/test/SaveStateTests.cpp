@@ -1275,6 +1275,42 @@ namespace mm2hack::test
                 L"reject the PCM end position without changing active playback");
         }
 
+        void TestPausedSeFrame(TestRunner& runner)
+        {
+            SeManager se([] { return std::make_unique<FakeSoundChannel>(); });
+            const auto voice = ApuVoice::Pulse2;
+            runner.Check(se.LoadSe(L"short", {255}, {voice}, {}, {{10, 20, 30}}, 48000),
+                L"load frame-step one-shot");
+            runner.Check(se.LoadSe(L"loop", {255}, {voice}, {}, {{10, 20, 30}}, 48000,
+                SeRestorePolicy::Continuous, 1), L"load frame-step loop");
+
+            se.BeginFramePause();
+            se.PlaySe(L"short");
+            se.Update();
+            std::array<SeManager::FrameSample, 4> samples{};
+            se.MixPausedFrame(samples, 48000);
+            const unsigned mask = 1u << static_cast<unsigned>(voice);
+            runner.Check(samples[0].pcm == 10 && samples[2].pcm == 30 &&
+                samples[2].voiceMask == mask && samples[3].pcm == 0 &&
+                samples[3].voiceMask == 0 && !se.IsVoiceOwnedBySe(voice),
+                L"one-shot releases its voice on the first sample after its end");
+
+            se.PlaySe(L"loop");
+            samples = {};
+            se.MixPausedFrame(samples, 48000);
+            runner.Check(samples[3].pcm == 20 && samples[3].voiceMask == mask,
+                L"frame-step SE wraps to its configured loop point");
+            se.Pause();
+            samples = {};
+            se.MixPausedFrame(samples, 48000);
+            runner.Check(samples[0].pcm == 0 && !se.IsVoiceOwnedBySe(voice),
+                L"SE-only pause also freezes a frame-stepped loop");
+            se.Resume();
+            se.MixPausedFrame(samples, 48000);
+            runner.Check(samples[0].pcm == 30 && samples[0].voiceMask == mask,
+                L"SE-only resume continues at the stepped sample");
+        }
+
         void TestSeTransportState(TestRunner& runner)
         {
             const auto channel_factory = []()
@@ -1685,6 +1721,60 @@ namespace mm2hack::test
             audio.PlaySe(L"enter_ring");
             return audio.CopySeWaveform(L"enter_ring", pcm) ? 0 : 48;
         }
+
+        int TestAudioFrameStep()
+        {
+            apps::systems::audio::AudioManager audio;
+            if (!audio.Initialize(std::wstring(L"assets/sounds/properties/DemoStage2SoundProperty.json")))
+                return 49;
+            audio.Pause();
+            audio.PlayBgm(L"demo_stage_2_bgm");
+            audio.PlaySe(L"rock_buster_charge");
+            BgmTransportState bgm{};
+            SeTransportState se{};
+            if (audio.GetBgmBufferedSamples() != 0 || !audio.CaptureBgmState(bgm) ||
+                bgm.fami_studio_sample != 0)
+                return 50;
+            if (!audio.CaptureSeState(se) || se.continuous_instances.size() != 1)
+                return 55;
+
+            auto legacy = se;
+            legacy.continuous_instances.front().playback_status = SePlaybackStatus::Paused;
+            if (!audio.RestoreSeState(legacy, true) || !audio.CaptureSeState(se) ||
+                !EqualSeTransport(se, legacy))
+                return 57;
+            if (!audio.RestoreSeState(legacy, false) || !audio.CaptureSeState(se) ||
+                se.continuous_instances.size() != 1 ||
+                se.continuous_instances.front().playback_status != SePlaybackStatus::Playing)
+                return 58;
+
+            if (audio.PlayPausedFrame(1.0 / 60.0) != 800 ||
+                audio.PlayPausedFrame(1.0 / 59.0) != 813 ||
+                audio.PlayPausedFrame(1.0 / 59.0) != 814)
+                return 51;
+            ::Sleep(50);
+            DxLib::ProcessMessage();
+            audio.Update();
+            if (!audio.CaptureBgmState(bgm) || bgm.fami_studio_sample != 2427 ||
+                bgm.playback_status != BgmPlaybackStatus::Paused ||
+                !audio.CaptureSeState(se) || se.continuous_instances.size() != 1 ||
+                se.continuous_instances.front().voices.front().position_milliseconds != 50)
+                return 52;
+
+            audio.Resume();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            while (!audio.UpdateFrameOutput())
+            {
+                if (std::chrono::steady_clock::now() >= deadline) return 53;
+                ::Sleep(5);
+                DxLib::ProcessMessage();
+            }
+            if (!audio.CaptureBgmState(bgm) || bgm.playback_status != BgmPlaybackStatus::Playing)
+                return 54;
+            if (!bgm.fami_studio_sample || *bgm.fami_studio_sample < 2427)
+                return 56;
+            return 0;
+        }
     }
 
     int RunBgmBackendTests()
@@ -1965,6 +2055,7 @@ namespace mm2hack::test
             }
         }
         if (result == 0) result = TestAudioVolumesAndRelease();
+        if (result == 0) result = TestAudioFrameStep();
         DxLib::DxLib_End();
         return result;
     }
@@ -2045,6 +2136,7 @@ namespace mm2hack::test
             TestAudioConfiguration(runner);
             TestBgmTransportState(runner);
             TestSePcmLoadFailure(runner);
+            TestPausedSeFrame(runner);
             TestSePcmRestoreBounds(runner);
             TestSeTransportState(runner);
             TestSaveFileEnvelope(runner);

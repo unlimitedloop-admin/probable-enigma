@@ -2,6 +2,7 @@
 
 #include "SeManager.h"
 
+#include <cmath>
 #include <unordered_set>
 
 #include "ApuVoice.h"
@@ -139,8 +140,13 @@ namespace mm2hack::apps::systems::audio
                 overrideVolume >= 0 ? std::clamp(overrideVolume, 0, MAX_VOLUME) : baseVol;
             _pausedVoices[static_cast<std::size_t>(chIndex)] = false;
             applyVoiceVolume_(se.voices[i]);
-            _seChannels.SetPositionMilliseconds(chIndex, 0);
-            _seChannels.Play(chIndex, se.loopStartSample >= 0);
+            if (_framePaused)
+                _framePositions[chIndex] = 0;
+            else
+            {
+                _seChannels.SetPositionMilliseconds(chIndex, 0);
+                _seChannels.Play(chIndex, se.loopStartSample >= 0);
+            }
 
             _channelToSeName[chIndex] = name;
         }
@@ -153,6 +159,7 @@ namespace mm2hack::apps::systems::audio
         _voiceArbiter.Clear();
         _logicalVolumes.fill(0);
         _pausedVoices.fill(false);
+        _framePositions.fill(0);
     }
 
     void SeManager::Release()
@@ -175,10 +182,17 @@ namespace mm2hack::apps::systems::audio
     {
         for (const auto& [channel_index, name] : _channelToSeName)
         {
-            if (_seChannels.IsPlaying(channel_index))
+            const auto index = static_cast<std::size_t>(channel_index);
+            if (!_pausedVoices[index] && (_framePaused || _seChannels.IsPlaying(channel_index)))
             {
-                _seChannels.Pause(channel_index);
-                const auto index = static_cast<std::size_t>(channel_index);
+                if (_framePaused)
+                {
+                    const int rate = _seData.at(name).sampleRate;
+                    _seChannels.PreparePausedSamples(channel_index,
+                        static_cast<std::int64_t>(_framePositions[index]), rate);
+                }
+                else
+                    _seChannels.Pause(channel_index);
                 _pausedVoices[index] = true;
 
                 // The Famicom has exactly one physical line per logical voice: a
@@ -229,16 +243,91 @@ namespace mm2hack::apps::systems::audio
         for (const auto& [channel_index, name] : _channelToSeName)
         {
             const std::size_t index = static_cast<std::size_t>(channel_index);
-            if (_pausedVoices[index])
+            const auto* owner = _voiceArbiter.GetOwner(static_cast<ApuVoice>(index));
+            if (_pausedVoices[index] && owner && owner->name == name)
             {
-                _seChannels.Resume(channel_index, _seData.at(name).loopStartSample >= 0);
+                if (!_framePaused)
+                    _seChannels.Resume(channel_index, _seData.at(name).loopStartSample >= 0);
                 _pausedVoices[index] = false;
             }
         }
     }
 
+    void SeManager::BeginFramePause()
+    {
+        if (_framePaused) return;
+        Update();
+        for (const auto& [channel, name] : _channelToSeName)
+        {
+            if (!_pausedVoices[channel])
+                _seChannels.Pause(channel);
+            _framePositions[channel] = static_cast<double>(
+                _seChannels.GetPositionSamples(channel, _seData.at(name).sampleRate));
+        }
+        _framePaused = true;
+    }
+
+    void SeManager::EndFramePause()
+    {
+        if (!_framePaused) return;
+        _framePaused = false;
+        for (const auto& [channel, name] : _channelToSeName)
+        {
+            if (_pausedVoices[channel]) continue;
+            const auto& data = _seData.at(name);
+            _seChannels.PreparePausedSamples(channel,
+                static_cast<std::int64_t>(_framePositions[channel]), data.sampleRate);
+            _seChannels.Resume(channel, data.loopStartSample >= 0);
+        }
+    }
+
+    void SeManager::MixPausedFrame(std::span<FrameSample> samples, int outputRate)
+    {
+        if (!_framePaused) return;
+        auto channel = _channelToSeName.begin();
+        while (channel != _channelToSeName.end())
+        {
+            const auto& [index, name] = *channel;
+            if (_pausedVoices[index])
+            {
+                ++channel;
+                continue;
+            }
+            const auto voice = static_cast<ApuVoice>(index);
+            const auto& data = _seData.at(name);
+            const auto stem = std::ranges::find(data.voices, voice) - data.voices.begin();
+            const auto& pcm = data.pcm[stem];
+            const auto end = static_cast<double>(pcm.size());
+            const double advance = static_cast<double>(data.sampleRate) / outputRate;
+            const int volume = _seChannels.GetVolume(index);
+            auto& position = _framePositions[index];
+            for (auto& sample : samples)
+            {
+                if (position >= end) break;
+                sample.pcm += pcm[static_cast<std::size_t>(position)] * volume / MAX_VOLUME;
+                sample.voiceMask |= 1u << index;
+                position += advance;
+                if (position >= end && data.loopStartSample >= 0)
+                {
+                    const double loopStart = static_cast<double>(data.loopStartSample);
+                    position = loopStart + std::fmod(position - end, end - loopStart);
+                }
+            }
+            if (position < end)
+            {
+                ++channel;
+                continue;
+            }
+            _seChannels.Stop(index);
+            _voiceArbiter.Release(voice, name);
+            _logicalVolumes[index] = 0;
+            channel = _channelToSeName.erase(channel);
+        }
+    }
+
     void SeManager::Update()
     {
+        if (_framePaused) return;
         _seChannels.Update();
 
         for (std::size_t index = 0; index < kApuVoiceCount; ++index)
@@ -303,9 +392,12 @@ namespace mm2hack::apps::systems::audio
                 if (pause_status_set && paused != _pausedVoices[index]) return false;
                 paused = _pausedVoices[index];
                 pause_status_set = true;
+                const auto position = _framePaused && !_pausedVoices[index] ?
+                    static_cast<std::int64_t>(_framePositions[index] * 1000 / data.sampleRate) :
+                    _seChannels.GetPositionMilliseconds(static_cast<int>(index));
                 instance.voices.push_back({
                     configured_voice,
-                    _seChannels.GetPositionMilliseconds(static_cast<int>(index)),
+                    position,
                     _logicalVolumes[index]
                     });
             }
@@ -369,13 +461,16 @@ namespace mm2hack::apps::systems::audio
                 }
                 _logicalVolumes[index] = voice_state.logical_volume;
                 applyVoiceVolume_(voice_state.voice);
+                if (_framePaused)
+                    _framePositions[index] = static_cast<double>(voice_state.position_milliseconds) *
+                        _seData.at(instance.name).sampleRate / 1000;
                 if (instance.playback_status == SePlaybackStatus::Paused)
                 {
                     _seChannels.PreparePaused(static_cast<int>(index), voice_state.position_milliseconds);
                     _pausedVoices[index] = true;
                     _voiceArbiter.Release(voice_state.voice, instance.name);
                 }
-                else
+                else if (!_framePaused)
                 {
                     _seChannels.SetPositionMilliseconds(
                         static_cast<int>(index), voice_state.position_milliseconds);

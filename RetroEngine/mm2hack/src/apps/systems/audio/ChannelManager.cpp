@@ -94,6 +94,16 @@ namespace mm2hack::apps::systems::audio
         _channels[channelIndex]->StartFade(targetVolume, durationFrames);
     }
 
+    std::int64_t ChannelManager::GetPositionSamples(int channelIndex, int sampleRate) const
+    {
+        return _channels.at(channelIndex)->GetPositionSamples(sampleRate);
+    }
+
+    void ChannelManager::PreparePausedSamples(int channelIndex, std::int64_t position, int sampleRate)
+    {
+        _channels.at(channelIndex)->PreparePausedSamples(position, sampleRate);
+    }
+
     void ChannelManager::StopAll()
     {
         for (auto& ch : _channels)

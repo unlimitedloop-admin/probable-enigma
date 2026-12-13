@@ -36,10 +36,13 @@
   - [x] Demo Stage 2でサウンド設定を変更し、BGM音量0で射撃音だけが聞こえ、SE音量0でSEが消音されることを実機で確認。SE音量0でも、SEによるBGMチャンネルの割り込みは発生する。
   - [x] SOUND TEST MODEでBGMを再生中にBACKでBackdoor Menuへ戻り、切り替えと同時に曲が止まり、残音やクリック音が聞こえないことを実機で確認。
 
-- [ ] ポーズ・1フレーム送り時の音声同期
-  PAUSEDに入ったら先行再生を停止し、フレーム送り1回につき進めたゲームフレーム分のBGM・SEだけを出力する。停止位置と再開時の連続性をフレーム数HUDで確認する。AudioManagerには通常の一時停止と再開がある。フレーム送りに合わせて1フレーム分だけ出力する経路は未実装。
+- [x] ポーズ・1フレーム送り時の音声同期
+  PAUSEDに入ったら先行再生を停止し、フレーム送り1回につき進めたゲームフレーム分のBGM・SEだけを出力する。60 fps・48 kHzでは1フレームにつき800サンプル。フレーム送りの実装と自動検証を追加済み。
+  - [x] `walk the invisible` の冒頭で、最初の音符が30フレーム持続し、31フレーム目で次の音符が鳴ることを確認。ポーズ解除後はフレーム送りで進めた位置からBGMが続くことも実機で確認。
+  - [x] PAUSED中のフレーム送りで射撃・連射し、射撃したフレームでSEが鳴ることを実機で確認。チャージ音はフレーム送りでループを継続し、フレームを送らない間は無音、ポーズ解除後は続きから再開する。
+  - [x] 旧セーブのチャージ音は、復元した画面スクロールが進行中ならSE単独の停止を維持し、通常の操作中ならゲームのポーズ解除で再開する。旧形式の停止状態を使う回帰テストで確認。
 
-- [ ] Phase 9: RetroEngineへの統合
+- [x] Phase 9: RetroEngineへの統合
   - [x] AudioManagerからIDでTXTのBGM・SEを再生し、Debugメニューで確認済み。SEの発音チャンネルとJSONの設定を初期化時に照合する。
   - [x] TXTチャージ音のループをDebugで試聴済み。DxLibを使うテストで、ループ後の再生位置と一時停止状態の復元・再開を確認済み。保存位置がPCMの範囲外なら再生状態を変更する前に拒否する。
   - [x] Demo Stage 2のSEを12件、既存IDでTXTへ切り替え。発音チャンネルと優先度を照合し、実ゲームで試聴済み。
@@ -48,15 +51,15 @@
   - [x] ゲーム用・テスト用WAVと専用の設定・再生経路を撤去。バックエンドテストはTXTで実行する。旧セーブのBGM位置をTXTへ換算する処理は維持する。
   - [x] Backdoor MenuのSOUND TEST MODEで、BGM・SFXの番号選択、個別の再生・停止、波形表示を確認済み。
 
-## 次の作業順
+## 今後の作業
 
-1. **ポーズ・1フレーム送りの音声同期を実装する。** BGMとSEの出力をゲームフレームに合わせ、停止・フレーム送り・再開の順で確認する。
+- [ ] **次の作業はサウンド設定のチャンネル別ON/OFF。** 標準APUの矩形波1・2、三角波、ノイズ、DPCMを個別に切り替えられるようにする。BGM・SEへの反映と、ステージ演出による一時ミュートとの併用を確認する。
+- [ ] **拡張音源は実音源データ待ち。** 検証に使う曲のFamiStudio TXTができてから着手する。予定順はVRC6、N163。
 
-旧WAV版のBGM状態からTXTへの換算は自動テスト済みで、実際の旧セーブファイルは未確認。ループ後の復元でPCM波形が異なる件は、聴感上の症状が確認された場合に再調査する。
+### 条件付きの追加確認
 
-音量設定UIの声部別オン・オフは別途実装する。ステージ演出による一時ミュートと併用できるようにする。
-
-拡張音源は標準APUの統合後に、VRC6、N163の順で進める。
+- 旧WAV版のBGM位置からTXTの再生位置への換算は自動テスト済み。実際の旧セーブファイルが用意できた場合はロードして確認する。
+- ループ後のセーブ復元でPCM波形が異なる件は、聴感上の症状が確認された場合に再調査する。
 
 ### PCM残量の計測
 
@@ -66,18 +69,22 @@ Debug x64版を `mm2hack` を作業ディレクトリにして `--apu-load-check
 
 `refill` 行の `pending_samples` は補充直前にDxLibが保持している未再生サンプル数。48 kHzのため48サンプルが1 msに相当する。残量0と `queue_error` の有無を、BGM再生中の場面ごとに確認する。`volume` 行にはマスター・BGM・SE音量と出力の有効状態を、`release` 行には解放後のBGMとSEの状態を記録する。実際の出力に残音がないかは聴取または録音でも確認する。
 
+`frame_step` 行の `pending_samples` には、そのゲームフレームで出力へ渡したサンプル数を記録する。`pause` から `resume` までの間に、送ったフレーム数と `frame_step` 行数が一致し、`frame_output_error` が出ていないことを確認できる。
+
 ## 出力方式
 
 PCM出力はDxLibを継続する。現状のDebugテストで標準APUの5声を再生できており、拡張音源も同じPCMストリームに合成する。XAudio2は、実ゲーム負荷でバッファ枯渇や遅延の問題が再現し、DxLibのバッファ調整で解消できない場合に再評価する。
 
 ## 拡張音源
 
+各チップを使った実音源データができてから着手する。
+
 - [ ] Konami VRC6。矩形波2声とノコギリ波1声を標準APUと同期して再生する。
 - [ ] Namcot 106/163。FamiStudioのN163として、波形データと使用チャンネル数を読み込み、複数の波形チャンネルを標準APUと同期して再生する。
 
 Sunsoft FME-7（FamiStudioのSunsoft S5B）は対応範囲外。 [FamiStudioの拡張音源仕様](https://famistudio.org/doc/expansion/)
 
-## SoundPropertyのTXT移行案
+## SoundPropertyのTXT設定
 
 `DemoStage2SoundProperty.json` と `BackdoorMenuSoundProperty.json` の既存IDを使う。BGMとSEは共通の `source`、`file`、`song` で楽曲を指定する。`file` はゲームの作業ディレクトリからの相対パス、`song` はTXT内の `Song Name` と一致させる。以下は移行後の記述例。
 
@@ -117,5 +124,5 @@ Sunsoft FME-7（FamiStudioのSunsoft S5B）は対応範囲外。 [FamiStudioの�
 - `LoopPoint=-1` はワンショットとし、曲末で終了する。`restore_policy` の既定は `transient`。チャージ音はTXTのループと `continuous` を組み合わせ、セーブ復元の対象にする。
 - TXT音源のループ位置はFamiStudioで編集してTXTに書き出す。JSONの `loop_start` と `loop_end` は受け付けない。
 - `plink_ring` の移行先は `assets/sounds/SoundEffects/Plink_SE.txt` の `Plink_SE`。TXTはSquare2で発音する。Debugの旧オーディオテストと専用のサンプルWAVは撤去済み。
-- `rock_buster_bang` の発音はSquare2。TXT内の無音のNoiseは占有しない。`enemy_small_explosion` は `Boom_SE` のSquare2とNoiseを占有する。切り替え時に効果音の割り込みを確認する。
+- `rock_buster_bang` の発音はSquare2。TXT内の無音のNoiseは占有しない。`enemy_small_explosion` は `Boom_SE` のSquare2とNoiseを占有する。
 - TXTのワンショットとチャージ音はDebugとDemo Stage 2のSoundPropertyで登録し、`PlaySe()` から再生できる。初期化時に声部別PCMを生成し、既存のSE優先度判定とDxLibのメモリサウンドを使う。チャージ音はTXTの `LoopPoint` をサンプル位置に変換し、DxLibで曲末からループさせる。`continuous` のTXT効果音には有効な `LoopPoint` が必要。Demo Stage 2のTXT BGMはSEの終了後、対象チャンネルの次の発音で復帰する。

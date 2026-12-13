@@ -53,6 +53,8 @@ namespace mm2hack::apps::systems::audio
         // Get and set the logical playback position in milliseconds.
         std::int64_t GetPositionMilliseconds() const override;
         void SetPositionMilliseconds(std::int64_t position) override;
+        std::int64_t GetPositionSamples(int sampleRate) const override;
+        void PreparePausedSamples(std::int64_t position, int sampleRate) override;
 
         // Start fade (change to targetVolume over durationFrames)
         void StartFade(int targetVolume, int durationFrames) override;
@@ -73,7 +75,8 @@ namespace mm2hack::apps::systems::audio
 
         int _handle = -1;
         int _volume = MAX_VOLUME;
-        std::int64_t _paused_position_milliseconds = 0;
+        std::int64_t _pausedPositionSamples = 0;
+        int _sampleRate = 0;
         bool _wasPaused = false;
 
         // Additional fade control variables

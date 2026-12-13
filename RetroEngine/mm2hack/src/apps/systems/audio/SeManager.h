@@ -62,6 +62,15 @@ namespace mm2hack::apps::systems::audio
         void Pause();
         // Resume all SE
         void Resume();
+        void BeginFramePause();
+        void EndFramePause();
+
+        struct FrameSample
+        {
+            int pcm = 0;
+            unsigned voiceMask = 0;
+        };
+        void MixPausedFrame(std::span<FrameSample> samples, int outputRate);
         // Update (check for SE end + restore BGM channel)
         void Update();
         // Volume control
@@ -109,6 +118,8 @@ namespace mm2hack::apps::systems::audio
         std::unordered_map<int, std::wstring> _channelToSeName;     // Channel index -> SE name mapping
         std::array<int, kApuVoiceCount> _logicalVolumes{};          // Per-voice volume before SE master volume
         std::array<bool, kApuVoiceCount> _pausedVoices{};           // Per-voice logical pause state
+        std::array<double, kApuVoiceCount> _framePositions{};
+        bool _framePaused = false;
 
     };
 }

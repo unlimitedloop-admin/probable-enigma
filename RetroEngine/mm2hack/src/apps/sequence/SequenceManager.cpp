@@ -3,6 +3,7 @@
 #include "SequenceManager.h"
 
 #include "apps/runtime/GameContext.h"
+#include "apps/resources/ResourceManager.h"
 #include "apps/scenes/SceneManager.h"
 #include "core/GameState.h"
 #include "core/GameStateManager.h"
@@ -136,12 +137,13 @@ namespace mm2hack::apps::sequence
         {
             _feedbackOverlay.Update();
 
-            auto& time = GameContext::GetInstance().Time();
-            const bool running = GameStateManager::GetInstance().IsRunning();
-            const bool shouldAdvance = running || (time.DeltaSeconds() > 0.0);
-
+            auto& context = GameContext::GetInstance();
+            auto& time = context.Time();
+            auto& audio = context.GetResourceManager().GetAudioManager();
+            const auto& state = GameStateManager::GetInstance();
+            const bool stepping = state.Is(GameState::Paused) && time.DeltaSeconds() > 0.0;
             // Is the game running or are we in frame advance mode?
-            if (shouldAdvance)
+            if (state.IsRunning() || stepping)
             {
                 auto& input = GameContext::GetInstance().Input();
                 // Update the joystick state.
@@ -151,6 +153,9 @@ namespace mm2hack::apps::sequence
 
                 // !Execute the main game logic.
                 _currentSequence->Execute();
+
+                if (stepping)
+                    audio.PlayPausedFrame(time.DeltaSeconds());
 
                 // Finalize the input state for this frame.
                 input.EndTick();

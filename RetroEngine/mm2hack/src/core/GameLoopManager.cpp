@@ -3,6 +3,7 @@
 #include "GameLoopManager.h"
 
 #include <exception>
+#include "apps/resources/ResourceManager.h"
 #include "apps/runtime/GameContext.h"
 #include "apps/sequence/SequenceManager.h"
 #include "assembly/FilteredJoystickInputProvider.h"
@@ -61,6 +62,7 @@ namespace mm2hack::core
         // Load graphics configuration and apply FPS limit if changed.
         auto& fps = FpsManager::GetInstance();
         auto& seq = apps::sequence::SequenceManager::GetInstance();
+        auto& audio = apps::runtime::GameContext::GetInstance().GetResourceManager().GetAudioManager();
 
         ScopeGuard finally([&seq]
             {
@@ -73,21 +75,22 @@ namespace mm2hack::core
         {
             while (!::DxLib::ProcessMessage() && !::DxLib::SetDrawScreen(_screenHandle) && !::DxLib::ClearDrawScreen())
             {
-                _time->BeginFrame();    // Defines delta time for this frame.
+                PauseManager::SetPaused(GameStateManager::GetInstance().Is(GameState::Paused));
+                const bool audioReady = audio.UpdateFrameOutput();
+                if (audioReady)
+                {
+                    _time->BeginFrame();
+                    seq.Update();
+                }
 
                 auto destW = static_cast<int>(SystemConfig::kScreenWidth * _viewerRate);
                 auto destH = static_cast<int>(SystemConfig::kScreenHeight * _viewerRate);
 
-                // If the game is paused, we skip the update logic.
-                PauseManager::SetPaused(GameStateManager::GetInstance().Is(GameState::Paused));
-
-                // --- Go game update & rendering ---
-                seq.Update();                                   // Update the main sequence.
                 seq.RenderWorld(_screenHandle, destW, destH);   // Render the game content, and extended rate scaling.
                 seq.RenderOverlay(destW, destH);                // Render the overlay content (e.g., HUD, debug information).
 
                 // Render the input configuration overlay if active.
-                seq.HandleJpbtnConfigMode(static_cast<double>(_time->DeltaSeconds()));
+                seq.HandleJpbtnConfigMode(audioReady ? _time->DeltaSeconds() : 0.0);
 
                 // Pace & Flip the screen.
                 // VSync control = pseudo FPS with monitor refresh rate.
@@ -102,7 +105,7 @@ namespace mm2hack::core
                 // Screen flip to present the rendered frame of the back buffer.
                 ::DxLib::ScreenFlip();
 
-                _time->EndFrame();      // End of frame processing.
+                if (audioReady) _time->EndFrame();
             }
         }
         catch (const CoreException& ex)
