@@ -23,16 +23,15 @@ namespace mm2hack::apps::systems::audio
         return index;
     }
 
-    bool ChannelManager::Load(int channelIndex, const std::wstring& filepath)
-    {
-        if (channelIndex < 0 || channelIndex >= GetChannelCount()) return false;
-        return _channels[channelIndex]->Load(filepath);
-    }
-
     void ChannelManager::Play(int channelIndex, bool loop)
     {
         if (channelIndex < 0 || channelIndex >= GetChannelCount()) return;
         _channels[channelIndex]->Play(loop);
+    }
+
+    void ChannelManager::ReplaceChannel(int channelIndex, std::unique_ptr<ISoundChannel> channel)
+    {
+        _channels.at(channelIndex) = std::move(channel);
     }
 
     void ChannelManager::Stop(int channelIndex)
@@ -93,6 +92,16 @@ namespace mm2hack::apps::systems::audio
     {
         if (channelIndex < 0 || channelIndex >= GetChannelCount()) return;
         _channels[channelIndex]->StartFade(targetVolume, durationFrames);
+    }
+
+    std::int64_t ChannelManager::GetPositionSamples(int channelIndex, int sampleRate) const
+    {
+        return _channels.at(channelIndex)->GetPositionSamples(sampleRate);
+    }
+
+    void ChannelManager::PreparePausedSamples(int channelIndex, std::int64_t position, int sampleRate)
+    {
+        _channels.at(channelIndex)->PreparePausedSamples(position, sampleRate);
     }
 
     void ChannelManager::StopAll()

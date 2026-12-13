@@ -14,4 +14,5 @@ namespace mm2hack::test
     int RunSaveStateTests() noexcept;
     // Opt-in DxLib audio test; run from mm2hack, with an audio device available.
     int RunBgmBackendTests();
+    int RunApuLoadCheck();
 }

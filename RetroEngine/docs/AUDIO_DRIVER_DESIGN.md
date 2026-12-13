@@ -20,8 +20,9 @@ The logical voices are `Pulse1`, `Pulse2`, `Triangle`, `Noise`, and `Dpcm`.
 - Competing SE stems are resolved per voice by priority. A later request
   replaces an existing request of equal priority.
 - While an SE owns a voice, the corresponding BGM transport continues silently.
-- Releasing an SE voice restores the BGM voice at its current effective volume,
-  including master volume and fade progress.
+- Releasing an SE voice allows its BGM voice to resume at its current effective
+  volume. For FamiStudio TXT playback, the voice stays silent until its next
+  musical note. WAV playback resumes at its current transport position.
 - Volume, fade, pause, and resume operations must preserve voice ownership.
 
 These rules emulate APU voice contention rather than mixing independently

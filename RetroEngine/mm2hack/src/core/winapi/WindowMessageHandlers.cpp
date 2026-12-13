@@ -16,7 +16,6 @@
 #include "core/GameState.h"
 #include "core/GameStateManager.h"
 #include "core/overlay/InputConfigOverlay.h"
-#include "core/overlay/PauseManager.h"
 #include "core/save/SaveData.h"
 #include "core/save/SaveSystem.h"
 #include "core/ui/SettingsWindow.h"
@@ -106,6 +105,10 @@ namespace mm2hack::core::winapi
 
         auto setGameState = [](GameState state)
         {
+            auto& context = apps::runtime::GameContext::GetInstance();
+            if (context.IsInitialized() && GameStateManager::GetInstance().Is(GameState::Paused) &&
+                state != GameState::Paused)
+                context.GetResourceManager().GetAudioManager().Resume();
             GameStateManager::GetInstance().SetState(state);
             WindowManager::GetInstance().UpdateMenuBarState();
         };
@@ -375,11 +378,6 @@ namespace mm2hack::core::winapi
             setGameState(GameState::Running);
             break;
 
-        case ID_SCRIPT_003:
-            seq.StartTestSequence(3);
-            setGameState(GameState::Running);
-            break;
-
         case ID_SCRIPT_004:
             seq.StartTestSequence(4);
             setGameState(GameState::Running);
@@ -387,6 +385,27 @@ namespace mm2hack::core::winapi
 
         case ID_SCRIPT_005:
             seq.StartTestSequence(5);
+            setGameState(GameState::Running);
+            break;
+
+        case ID_SCRIPT_NES_PULSE:
+            seq.StartTestSequence(6);
+            setGameState(GameState::Running);
+            break;
+        case ID_SCRIPT_FAMISTUDIO:
+            seq.StartTestSequence(7);
+            setGameState(GameState::Running);
+            break;
+        case ID_SCRIPT_FAMISTUDIO_WILY:
+            seq.StartTestSequence(8);
+            setGameState(GameState::Running);
+            break;
+        case ID_SCRIPT_APU_PREEMPTION:
+            seq.StartTestSequence(9);
+            setGameState(GameState::Running);
+            break;
+        case ID_SCRIPT_FAMISTUDIO_SFX:
+            seq.StartTestSequence(10);
             setGameState(GameState::Running);
             break;
 
@@ -508,9 +527,9 @@ namespace mm2hack::core::winapi
 
         case VK_OEM_102:
             // VK_OEM_102 is the key next to the left Shift key on Japanese keyboards. (backslash key)
-            if (core::overlay::PauseManager::IsPaused())
+            if (gameState.Is(GameState::Paused) && gameContext.IsInitialized())
             {
-                // One step frame forward and resume if currently paused.
+                // Advance one frame while remaining paused.
                 apps::runtime::GameContext::GetInstance().Time().StepOneFrame();
             }
             break;

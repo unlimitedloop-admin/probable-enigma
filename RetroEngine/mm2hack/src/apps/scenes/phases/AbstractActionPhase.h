@@ -131,6 +131,7 @@ namespace mm2hack::apps::scenes::phases
             const AbstractActionPhaseState& phase_state);
         bool RestoreRuntimeState(const AbstractActionPhaseState& state) noexcept;
         bool RestoreState(const AbstractActionPhaseState& state) noexcept;
+        [[nodiscard]] bool IsScrollLocked() const noexcept { return _scroll_was_locked; }
         void RestoreChargePresentationState(
             const systems::audio::SeTransportState& se_state) noexcept;
 

@@ -21,24 +21,19 @@
 namespace mm2hack::apps::systems::audio
 {
     // Configuration structures for BGM and SE (Sound Effects)
-    struct BgmChannelConfig
+    struct FamiStudioSource
     {
         std::wstring file;
-        int volume = config::SystemConfig::kAudioMaxVolume; // Volume level (0-255)
-        ApuVoice voice = ApuVoice::Pulse1;
+        std::string song;
     };
 
-    // Configuration structure for BGM, which includes multiple channels and loop points
     struct BgmConfig
     {
-        std::vector<BgmChannelConfig> channels;
-        double loopStart = 0.0;
-        double loopEnd = 0.0;
+        FamiStudioSource famiStudio;
     };
 
     struct SeChannelConfig
     {
-        std::wstring file;
         int volume = config::SystemConfig::kAudioMaxVolume; // Volume level (0-255)
         ApuVoice voice = ApuVoice::Pulse1;                  // Logical APU voice occupied by the SE stem
         SePriority priority = SePriority::Normal;           // Priority of the SE
@@ -48,9 +43,10 @@ namespace mm2hack::apps::systems::audio
     struct SeConfig
     {
         std::vector<SeChannelConfig> channels;  // SE channels configuration
-        double loopStart = 0.0;
-        double loopEnd = 0.0;
         SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
+        FamiStudioSource famiStudio;
+        bool preservePulsePhase = false;
+        bool bandLimitPulse = false;
     };
 
     // Audio configuration loader that reads BGM and SE configurations from a JSON file
@@ -61,12 +57,12 @@ namespace mm2hack::apps::systems::audio
         bool LoadFromFile(const std::wstring& filepath);
         // Parses audio configurations from UTF-8 JSON without accessing audio or files.
         bool LoadFromJson(std::string_view source);
+        void Include(const AudioConfigLoader& source, bool includeSe = true);
 
         const std::unordered_map<std::wstring, BgmConfig>& GetBgmConfigs() const { return _bgmConfigs; }
         const std::unordered_map<std::wstring, SeConfig>& GetSeConfigs() const { return _seConfigs; }
 
     private:
-        const std::wstring kClassName{ L"AudioConfigLoader" };
 
         std::unordered_map<std::wstring, BgmConfig> _bgmConfigs;
         std::unordered_map<std::wstring, SeConfig> _seConfigs;

@@ -5,10 +5,12 @@
 #include <cassert>
 #include "apps/resources/ResourceManager.h"
 #include "config/ConfigUIManager.h"
+#include "config/EnvironmentConfig.h"
 #include "config/SoundConfig.h"
 #include "core/assembly/FilteredJoystickInputProvider.h"
 #include "core/diagnostics/NullWatchRegistry.h"
 #include "input/JoystickManager.h"
+#include "utils/output_debug.h"
 
 namespace mm2hack::apps::runtime
 {
@@ -38,10 +40,9 @@ namespace mm2hack::apps::runtime
         SoundConfig cfg;
         ConfigUIManager::LoadSoundConfig(cfg);
         auto& audio = _resourceManager->GetAudioManager();
-        audio.SetMasterVolume(cfg.master);
-        audio.SetBgmVolume(cfg.bgm);
-        audio.SetSeVolume(cfg.se);
-        audio.SetEnabled(cfg.enabled);
+        if (EnvironmentConfig::GetBool(L"MM2HACK_APU_TRACE", false) && !audio.EnablePlaybackTrace())
+            utils::debug_log(L"Could not open apu-game-trace.csv");
+        audio.ApplyConfig(cfg);
     }
 
     void GameContext::Shutdown()

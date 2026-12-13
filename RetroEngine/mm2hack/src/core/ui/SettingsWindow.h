@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <Windows.h>
+
 #include "CheatCodeInjectionUI.h"
 #include "CommonUIStyle.h"
 #include "GraphicsSettingsUI.h"
@@ -31,7 +32,7 @@ namespace mm2hack::core::ui
         // Layout properties for each settings tab
         static constexpr SettingTabLayout kWindowProps[] = {
             { L"Graphics", 350, 320,  80, 240, 170, 240, 240, 240 },
-            { L"Sound",    400, 380, 130, 300, 220, 300, 290, 300 },
+            { L"Sound",    400, 470, 130, 390, 220, 390, 290, 390 },
             { L"Cheats",   860, 600, 590, 520, 680, 520, 750, 520 }
         };
 
@@ -45,7 +46,6 @@ namespace mm2hack::core::ui
         void applySoundToAudio_();
         void setHandle_(HWND hwnd);
         void createContent_(Tab tab);
-        static SettingsWindow* getThis_(HWND hwnd);
 
     private:
         inline static constexpr LPCWSTR kClassName{ L"SettingsWindowClass" };

@@ -14,7 +14,6 @@
 
 namespace mm2hack::apps::systems::audio
 {
-    class BgmManager;
     class SeManager;
 }
 
@@ -24,8 +23,8 @@ namespace mm2hack::apps::systems::audio
     class AudioMixer
     {
     public:
-        AudioMixer(BgmManager& bgm, SeManager& se)
-            : _bgm(bgm), _se(se)
+        explicit AudioMixer(SeManager& se)
+            : _se(se)
         {
         }
 
@@ -66,7 +65,6 @@ namespace mm2hack::apps::systems::audio
         int _fadeStep = 0;
         int _fadeFramesRemaining = 0;
 
-        BgmManager& _bgm;       // Reference to BGM manager
         SeManager& _se;         // Reference to SE manager
     };
 }

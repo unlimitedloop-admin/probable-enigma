@@ -2,7 +2,6 @@
 
 #include "AudioMixer.h"
 
-#include "BgmManager.h"
 #include "SeManager.h"
 
 namespace mm2hack::apps::systems::audio
@@ -59,7 +58,6 @@ namespace mm2hack::apps::systems::audio
     {
         const int masterFactor = _enabled ? _masterVolume : 0;
 
-        _bgm.SetMasterVolume((_bgmVolume * masterFactor) / MAX_VOLUME);
         _se.SetMasterVolume((_seVolume * masterFactor) / MAX_VOLUME);
     }
 }

@@ -3,9 +3,9 @@
 #include "SoundSettingsUI.h"
 
 #include <CommCtrl.h>
-#include <sysinfoapi.h>
 #include <Windowsx.h>
-#include "apps/runtime/GameContext.h"
+
+#include "apps/systems/audio/ApuVoice.h"
 #include "CommonUIStyle.h"
 #include "config/ConfigUIManager.h"
 #include "config/SoundConfig.h"
@@ -51,10 +51,29 @@ namespace mm2hack::core::ui
         uiStyle.ApplyUIFont(_combo_source);
         addSoundSourceOptions_();
 
+        const HWND channels = CreateWindowEx(0, L"BUTTON", L"APU Channels",
+            WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
+            20, 248, 350, 118,
+            _parent, nullptr, nullptr, nullptr);
+        uiStyle.ApplyUIFont(channels);
+
+        constexpr std::array labels{ L"Pulse 1", L"Pulse 2", L"Triangle", L"Noise", L"DPCM" };
+        static_assert(labels.size() == apps::systems::audio::kApuVoiceCount);
+        for (std::size_t index = 0; index < _voiceChecks.size(); ++index)
+        {
+            const int column = static_cast<int>(index % 2);
+            const int row = static_cast<int>(index / 2);
+            _voiceChecks[index] = CreateWindowEx(0, L"BUTTON", labels[index],
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                38 + column * 155, 273 + row * 26, 140, 22,
+                _parent, nullptr, nullptr, nullptr);
+            uiStyle.ApplyUIFont(_voiceChecks[index]);
+        }
+
         loadSettings_();
     }
 
-    void SoundSettingsUI::ApplySettings() const
+    void SoundSettingsUI::SaveSettings() const
     {
         config::SoundConfig config;
         config.master = static_cast<int>(SendMessage(_slider_master, TBM_GETPOS, 0, 0));
@@ -62,43 +81,10 @@ namespace mm2hack::core::ui
         config.se = static_cast<int>(SendMessage(_slider_se, TBM_GETPOS, 0, 0));
         config.enabled = (Button_GetCheck(_check_sound_enabled) == BST_CHECKED);
         config.sourceIndex = static_cast<int>(SendMessage(_combo_source, CB_GETCURSEL, 0, 0));
+        for (std::size_t index = 0; index < _voiceChecks.size(); ++index)
+            config.voiceEnabled[index] = Button_GetCheck(_voiceChecks[index]) == BST_CHECKED;
 
-        // Save to INI.
         config::ConfigUIManager::SaveSoundConfig(config);
-
-        // To apply the settings, we need to access the ResourceManager.
-        auto& ctx = apps::runtime::GameContext::GetInstance();
-        if (ctx.GetResourceManagerPtr())
-        {
-            auto& audio = ctx.GetResourceManager().GetAudioManager();
-            audio.SetMasterVolume(config.master);
-            audio.SetBgmVolume(config.bgm);
-            audio.SetSeVolume(config.se);
-            audio.SetEnabled(config.enabled);
-        }
-    }
-
-    void SoundSettingsUI::OnScroll(WPARAM wParam, LPARAM lParam)
-    {
-        ULONGLONG now = GetTickCount64();
-        if (now - _last_update_tick < kUpdateInterval)
-            return;     // Throttle updates
-
-        _last_update_tick = now;
-        HWND hwnd = (HWND)lParam;
-        if (hwnd == _slider_master || hwnd == _slider_bgm || hwnd == _slider_se)
-        {
-            ApplySettings();
-        }
-    }
-
-    void SoundSettingsUI::OnCommand(WPARAM wParam, LPARAM lParam) const
-    {
-        HWND hwnd = (HWND)lParam;
-        if (hwnd == _check_sound_enabled || hwnd == _combo_source)
-        {
-            ApplySettings();
-        }
     }
 
     void SoundSettingsUI::createSlider_(LPCWSTR label, int x, int y, HWND& out_slider) const
@@ -134,5 +120,7 @@ namespace mm2hack::core::ui
         SendMessage(_slider_se, TBM_SETPOS, TRUE, config.se);
         Button_SetCheck(_check_sound_enabled, config.enabled ? BST_CHECKED : BST_UNCHECKED);
         SendMessage(_combo_source, CB_SETCURSEL, config.sourceIndex, 0);
+        for (std::size_t index = 0; index < _voiceChecks.size(); ++index)
+            Button_SetCheck(_voiceChecks[index], config.voiceEnabled[index] ? BST_CHECKED : BST_UNCHECKED);
     }
 }

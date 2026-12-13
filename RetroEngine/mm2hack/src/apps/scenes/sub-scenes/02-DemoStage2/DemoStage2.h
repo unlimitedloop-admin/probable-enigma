@@ -30,6 +30,7 @@
 #include "apps/scenes/phases/IStageScript.h"
 #include "apps/scenes/SceneChangeMediator.h"
 #include "apps/world/entity/enemy/lists/EnemyLists.h"
+#include "apps/world/session/PlayerSession.h"
 #include "apps/world/stage/StagePlacement.h"
 #include "core/assembly/StateProvider.h"
 
@@ -127,9 +128,9 @@ namespace mm2hack::apps::scenes
         const std::wstring kClassName{ L"DemoStage2" };
 
         const std::wstring kMapName{ L"SAMPLESTAGE2" };
-        const std::wstring_view kStageMapBinary{ L"assets\\_exams\\bg\\SAMPLESTAGE2.bin" };
+        const std::wstring_view kStageMapBinary{ L"assets\\BGs\\stages\\demo2\\SAMPLESTAGE2.bin" };
         // Stage logic data (BD-006): player start and enemy placements.
-        const std::wstring_view kStageObjectDefine{ L"assets\\_exams\\bg\\SAMPLESTAGE2.def" };
+        const std::wstring_view kStageObjectDefine{ L"assets\\BGs\\stages\\demo2\\SAMPLESTAGE2.def" };
         world::stage::StageDefinitionData _stageData{};                 // Loaded once from kStageObjectDefine; reused by every restart
 
         struct RoomState

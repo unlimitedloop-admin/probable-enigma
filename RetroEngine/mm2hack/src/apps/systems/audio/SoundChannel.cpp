@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <string>
+#include <cstring>
+#include <span>
+
+#include <DxLib.h>
 
 namespace mm2hack::apps::systems::audio
 {
@@ -19,18 +22,31 @@ namespace mm2hack::apps::systems::audio
         }
     }
 
-    bool SoundChannel::Load(const std::wstring& filepath)
+    bool SoundChannel::LoadPcm(std::span<const std::int16_t> samples, int sampleRate)
     {
-        if (_handle != -1)
+        if (samples.empty()) return false;
+        const int buffer = DxLib::MakeSoftSoundCustom(1, 16, sampleRate, samples.size());
+        if (buffer < 0) return false;
+        void* destination = DxLib::GetSoftSoundDataImage(buffer);
+        int next = -1;
+        if (destination)
         {
-            DxLib::DeleteSoundMem(_handle);
-            _handle = -1;
+            std::memcpy(destination, samples.data(), samples.size_bytes());
+            next = DxLib::LoadSoundMemFromSoftSound(buffer, 1);
         }
-        _handle = DxLib::LoadSoundMem(filepath.c_str());
-        _paused_position_milliseconds = 0;
+        DxLib::DeleteSoftSound(buffer);
+        if (next < 0) return false;
+        if (_handle >= 0) DxLib::DeleteSoundMem(_handle);
+        _handle = next;
+        _pausedPositionSamples = 0;
+        _sampleRate = sampleRate;
         _wasPaused = false;
-        //utils::debug_log(L"[SoundChannel] Load: path={}, handle={}", filepath, _handle);
-        return _handle != -1;
+        return true;
+    }
+
+    bool SoundChannel::SetLoopStartSample(std::int64_t position)
+    {
+        return _handle >= 0 && DxLib::SetLoopSamplePosSoundMem(position, _handle) == 0;
     }
 
     void SoundChannel::Play(bool loop)
@@ -39,7 +55,6 @@ namespace mm2hack::apps::systems::audio
         {
             _wasPaused = false;
             DxLib::PlaySoundMem(_handle, loop ? DX_PLAYTYPE_LOOP : DX_PLAYTYPE_BACK);
-            //utils::debug_log(L"[SoundChannel] Play: handle={}, loop={}", _handle, loop);
         }
     }
 
@@ -49,7 +64,7 @@ namespace mm2hack::apps::systems::audio
         {
             DxLib::StopSoundMem(_handle);
         }
-        _paused_position_milliseconds = 0;
+        _pausedPositionSamples = 0;
         _wasPaused = false;
     }
 
@@ -60,9 +75,7 @@ namespace mm2hack::apps::systems::audio
         {
             if (DxLib::CheckSoundMem(_handle) == 1)
             {
-                _paused_position_milliseconds = DxLib::GetSoundCurrentTime(_handle);
-                DxLib::StopSoundMem(_handle);
-                _wasPaused = true;
+                PreparePausedSamples(GetPositionSamples(_sampleRate), _sampleRate);
             }
             else
             {
@@ -73,10 +86,15 @@ namespace mm2hack::apps::systems::audio
 
     void SoundChannel::PreparePaused(std::int64_t position)
     {
+        PreparePausedSamples(position * _sampleRate / 1000, _sampleRate);
+    }
+
+    void SoundChannel::PreparePausedSamples(std::int64_t position, int)
+    {
         if (_handle == -1 || position < 0) return;
         DxLib::StopSoundMem(_handle);
-        _paused_position_milliseconds = position;
-        DxLib::SetSoundCurrentTime(position, _handle);
+        _pausedPositionSamples = position;
+        DxLib::SetSoundCurrentPosition(position * sizeof(std::int16_t), _handle);
         _wasPaused = true;
     }
 
@@ -84,7 +102,7 @@ namespace mm2hack::apps::systems::audio
     {
         if (_handle != -1 && _wasPaused)
         {
-            DxLib::SetSoundCurrentTime(_paused_position_milliseconds, _handle);
+            DxLib::SetSoundCurrentPosition(_pausedPositionSamples * sizeof(std::int16_t), _handle);
             DxLib::PlaySoundMem(_handle, loop ? DX_PLAYTYPE_LOOP : DX_PLAYTYPE_BACK, FALSE);
             _wasPaused = false;
         }
@@ -95,9 +113,8 @@ namespace mm2hack::apps::systems::audio
         _volume = std::clamp(volume, 0, MAX_VOLUME);
         if (_handle != -1)
         {
-            auto i = DxLib::ChangeVolumeSoundMem(_volume, _handle);
+            DxLib::ChangeVolumeSoundMem(_volume, _handle);
         }
-        //utils::debug_log(L"[SoundChannel] SetVolume: vol={}, handle={}", volume, _handle);
     }
 
     int SoundChannel::GetVolume() const
@@ -113,16 +130,25 @@ namespace mm2hack::apps::systems::audio
     std::int64_t SoundChannel::GetPositionMilliseconds() const
     {
         if (_handle == -1) return 0;
-        return _wasPaused ? _paused_position_milliseconds : DxLib::GetSoundCurrentTime(_handle);
+        return _wasPaused ? _pausedPositionSamples * 1000 / _sampleRate : DxLib::GetSoundCurrentTime(_handle);
     }
 
     void SoundChannel::SetPositionMilliseconds(std::int64_t position)
     {
         if (_handle != -1 && position >= 0)
         {
-            _paused_position_milliseconds = position;
+            _pausedPositionSamples = position * _sampleRate / 1000;
             DxLib::SetSoundCurrentTime(position, _handle);
         }
+    }
+
+    std::int64_t SoundChannel::GetPositionSamples(int) const
+    {
+        if (_handle == -1) return 0;
+        if (_wasPaused) return _pausedPositionSamples;
+        const auto bytes = DxLib::GetSoundCurrentPosition(_handle);
+        return bytes >= 0 ? bytes / static_cast<int>(sizeof(std::int16_t)) :
+            std::max<std::int64_t>(0, DxLib::GetSoundCurrentTime(_handle)) * _sampleRate / 1000;
     }
 
     void SoundChannel::StartFade(int targetVolume, int durationFrames)
@@ -145,16 +171,5 @@ namespace mm2hack::apps::systems::audio
                 SetVolume(_fade_target);
             }
         }
-    }
-
-    void SoundChannel::SetChipInfo(SoundChip chip, int index)
-    {
-        _chip = chip;
-        _chipIndex = index;
-    }
-
-    ChannelInfo SoundChannel::GetChipInfo() const
-    {
-        return { _chip, _chipIndex };
     }
 }

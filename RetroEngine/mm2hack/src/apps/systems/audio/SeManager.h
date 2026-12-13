@@ -9,8 +9,10 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -26,7 +28,6 @@
 
 namespace mm2hack::apps::systems::audio
 {
-    class BgmManager;
 
     // Sound Effect (SE) Manager
     class SeManager
@@ -41,13 +42,13 @@ namespace mm2hack::apps::systems::audio
         // Load SE data from file
         bool LoadSe(
             const std::wstring& name,
-            const std::vector<std::wstring>& filepath,
             const std::vector<int>& volume,
             const std::vector<ApuVoice>& voices,
-            const std::vector<SePriority> priority = {},
-            double loopStart = 0.0,
-            double loopEnd = 0.0,
-            SeRestorePolicy restorePolicy = SeRestorePolicy::Transient
+            const std::vector<SePriority> priority,
+            std::vector<std::vector<std::int16_t>> pcm,
+            int sampleRate,
+            SeRestorePolicy restorePolicy = SeRestorePolicy::Transient,
+            std::int64_t loopStartSample = -1
         );
         // Play SE (search for an available channel, if none found, stop the oldest one and use it)
         void PlaySe(const std::wstring& name, int volume = -1);
@@ -57,14 +58,25 @@ namespace mm2hack::apps::systems::audio
         void StopAll();
         // Release playback resources and registered SE definitions.
         void Release();
+        void SwapBank(SeManager& other);
         // Pause all SE
         void Pause();
         // Resume all SE
         void Resume();
+        void BeginFramePause();
+        void EndFramePause();
+
+        struct FrameSample
+        {
+            int pcm = 0;
+            unsigned voiceMask = 0;
+        };
+        void MixPausedFrame(std::span<FrameSample> samples, int outputRate);
         // Update (check for SE end + restore BGM channel)
         void Update();
         // Volume control
         void SetMasterVolume(int volume);
+        void SetMutedVoices(const std::array<bool, kApuVoiceCount>& muted);
 
         // Capture, validate, and restore backend-independent continuous SE transport.
         bool CaptureState(SeTransportState& state) const;
@@ -76,23 +88,22 @@ namespace mm2hack::apps::systems::audio
 
         // Check if an SE currently owns a logical APU voice.
         bool IsVoiceOwnedBySe(ApuVoice voice) const;
+        bool CopyWaveform(const std::wstring& name, std::span<float> samples) const;
 
-        void SetBgmManager(BgmManager* manager) { _bgmManager = manager; }
 
     private:
         // SE data structure
         struct SeData
         {
-            std::vector<std::wstring> filepaths;    // SE file paths
             std::vector<int> volumes;               // SE volumes
             std::vector<ApuVoice> voices;           // Logical APU voices occupied by the SE stems
             std::vector<SePriority> priority;       // SE priorities
-            double loopStart = 0.0;                 // Loop start in seconds
-            double loopEnd = 0.0;                   // Loop end in seconds; disabled when <= loopStart
             SeRestorePolicy restorePolicy = SeRestorePolicy::Transient;
+            std::vector<std::vector<std::int16_t>> pcm;
+            int sampleRate = 0;
+            std::int64_t loopStartSample = -1;
         };
 
-        void applyBgmOwnership_();
         void applyVoiceVolume_(ApuVoice voice);
         void stopPlaybackForOwners_(const std::vector<std::wstring>& owners);
 
@@ -102,13 +113,16 @@ namespace mm2hack::apps::systems::audio
         const int MAX_VOLUME = config::SystemConfig::kAudioMaxVolume;
 
         int _masterVolume = MAX_VOLUME;
+        SoundChannelFactory _channelFactory;
         ChannelManager _seChannels;                                 // SE channels manager
         ApuVoiceArbiter _voiceArbiter;                              // Exclusive logical APU voice ownership
         std::unordered_map<std::wstring, SeData> _seData;           // Name -> SE data
         std::unordered_map<int, std::wstring> _channelToSeName;     // Channel index -> SE name mapping
         std::array<int, kApuVoiceCount> _logicalVolumes{};          // Per-voice volume before SE master volume
+        std::array<bool, kApuVoiceCount> _mutedVoices{};
         std::array<bool, kApuVoiceCount> _pausedVoices{};           // Per-voice logical pause state
+        std::array<double, kApuVoiceCount> _framePositions{};
+        bool _framePaused = false;
 
-        BgmManager* _bgmManager = nullptr;                          // Pointer to the BGM manager for volume adjustments
     };
 }

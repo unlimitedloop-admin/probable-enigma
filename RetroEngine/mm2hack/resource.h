@@ -35,7 +35,6 @@
 #define ID_MENU_GRAPHICS_SETTINGS       40029
 #define ID_MENU_SOUND_SETTINGS          40030
 #define ID_MENU_GAMEPAD_SETTINGS        40031
-#define ID_SCRIPT_003                   40032
 #define ID_HUD_FPS                      40033
 #define ID_INSERT_CHEATS                40034
 #define ID_HUD_FRAMECOUNTER             40035
@@ -52,13 +51,18 @@
 #define ID_HUD_SCROLLINGSYNCLINE        40046
 #define ID_HUD_PLAYERPOSITION           40047
 #define ID_HUD_HITBOXES                 40048
+#define ID_SCRIPT_NES_PULSE             40049
+#define ID_SCRIPT_FAMISTUDIO            40050
+#define ID_SCRIPT_FAMISTUDIO_WILY       40051
+#define ID_SCRIPT_APU_PREEMPTION        40052
+#define ID_SCRIPT_FAMISTUDIO_SFX        40053
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        103
-#define _APS_NEXT_COMMAND_VALUE         40049
+#define _APS_NEXT_COMMAND_VALUE         40054
 #define _APS_NEXT_CONTROL_VALUE         1001
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

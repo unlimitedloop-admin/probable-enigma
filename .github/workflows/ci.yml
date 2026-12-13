@@ -20,7 +20,7 @@ concurrency:
 
 env:
   DXLIB_ARCHIVE_NAME: DxLib_VC3_24f.zip
-  DXLIB_ARCHIVE_URL: https://ftp.vector.co.jp/77/63/2590/DxLib_VC3_24f.zip
+  DXLIB_ARCHIVE_URL: https://dxlib.xsrv.jp/DxLib/DxLib_VC3_24f.zip
   DXLIB_SHA256: 82FDE04562E4A5128710BB95AD8A73DCA708A9E080439ACC14D8E1AD5A095675
   SOLUTION_PATH: RetroEngine\RetroEngine.sln
 

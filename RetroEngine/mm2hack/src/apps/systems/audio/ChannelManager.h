@@ -28,7 +28,7 @@ namespace mm2hack::apps::systems::audio
         // Add a new sound channel, returns the index of the new channel
         int AddChannel(std::unique_ptr<ISoundChannel> channel = std::make_unique<SoundChannel>());
         // Load a sound file into the specified channel
-        bool Load(int channelIndex, const std::wstring& filepath);
+        void ReplaceChannel(int channelIndex, std::unique_ptr<ISoundChannel> channel);
         // Play, stop, set volume, get volume, check if playing
         void Play(int channelIndex, bool loop = false);
         // Stop the sound in the specified channel
@@ -46,6 +46,8 @@ namespace mm2hack::apps::systems::audio
         // Get and set playback position in milliseconds.
         std::int64_t GetPositionMilliseconds(int channelIndex) const;
         void SetPositionMilliseconds(int channelIndex, std::int64_t position);
+        std::int64_t GetPositionSamples(int channelIndex, int sampleRate) const;
+        void PreparePausedSamples(int channelIndex, std::int64_t position, int sampleRate);
 
         // Start fade effect for the specified channel
         void StartFade(int channelIndex, int targetVolume, int durationFrames);

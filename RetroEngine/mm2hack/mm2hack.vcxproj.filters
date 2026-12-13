@@ -49,7 +49,6 @@
     <ClCompile Include="src\apps\systems\audio\ChannelManager.cpp" />
     <ClCompile Include="src\apps\systems\audio\SeManager.cpp" />
     <ClCompile Include="src\apps\systems\audio\SeTransportState.cpp" />
-    <ClCompile Include="src\apps\systems\audio\BgmManager.cpp" />
     <ClCompile Include="src\apps\systems\audio\AudioConfigLoader.cpp" />
     <ClCompile Include="src\apps\systems\audio\AudioInitializer.cpp" />
     <ClCompile Include="src\apps\systems\audio\AudioMixer.cpp" />
@@ -156,7 +155,10 @@
   <ItemGroup>
     <None Include="mm2hack.props" />
     <None Include="mm2hack.env" />
-    <None Include="src\resources\exams\bg\SAMPLESTAGE1.bin" />
+    <None Include="assets\BGs\stages\demo1\SAMPLESTAGE1.bin" />
+    <None Include="assets\BGs\stages\demo2\SAMPLESTAGE2.bin" />
+    <None Include="assets\BGs\stages\demo2\SAMPLESTAGE2.def" />
+    <None Include="assets\BGs\stages\shared\DEMOSTAGE2_N0_ALL_PATTERN.json" />
     <None Include="src\config\AssetsPortfolio.def" />
     <None Include="assets\exams\bg\demostage1tiles.json" />
     <None Include="src\config\PropertiesPortfolio.def" />
@@ -225,6 +227,8 @@
     <ClInclude Include="src\apps\runtime\IGameContext.h" />
     <ClInclude Include="src\apps\runtime\GameContext.h" />
     <ClInclude Include="src\apps\systems\audio\ApuVoice.h" />
+    <ClInclude Include="src\apps\systems\audio\NesApuOscillators.h" />
+    <ClInclude Include="src\apps\systems\audio\FamiStudioApuTrack.h" />
     <ClInclude Include="src\apps\systems\audio\ApuVoiceArbiter.h" />
     <ClInclude Include="src\apps\systems\audio\BgmTransportState.h" />
     <ClInclude Include="src\apps\systems\audio\ISoundChannel.h" />
@@ -235,7 +239,6 @@
     <ClInclude Include="src\apps\systems\audio\SePriority.h" />
     <ClInclude Include="src\apps\systems\audio\SeRestorePolicy.h" />
     <ClInclude Include="src\apps\systems\audio\SeTransportState.h" />
-    <ClInclude Include="src\apps\systems\audio\BgmManager.h" />
     <ClInclude Include="src\libs\json.hpp" />
     <ClInclude Include="src\apps\systems\audio\AudioConfigLoader.h" />
     <ClInclude Include="src\apps\systems\audio\AudioInitializer.h" />
@@ -429,6 +432,7 @@
     <Image Include="mm2hack.ico" />
     <Image Include="src\resources\exams\bg\default-windowsize-picture.png" />
     <Image Include="src\resources\exams\bg\demostage1tiles.png" />
+    <Image Include="assets\BGs\stages\shared\DEMOSTAGE2_N0_ALL_PATTERN.png" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="assets\system\nes_palette.txt" />

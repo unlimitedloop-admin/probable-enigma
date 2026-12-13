@@ -8,10 +8,10 @@
 //==============================================================================
 #pragma once
 
-#include <debugapi.h>
 #include <format>
 #include <string>
 #include <string_view>
+#include <Windows.h>
 
 namespace mm2hack::utils
 {

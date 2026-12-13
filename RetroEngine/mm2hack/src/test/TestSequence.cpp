@@ -23,14 +23,26 @@ namespace mm2hack::apps::sequence
         case 2:
             _driver = std::make_unique<scenes::DrawGraph>();
             break;
-        case 3:
-            _driver = std::make_unique<scenes::SoundTest>();
-            break;
         case 4:
             _driver = std::make_unique<scenes::OuterSpaceBG>();
             break;
         case 5:
             _driver = std::make_unique<scenes::LissajousCurveBG>();
+            break;
+        case 6:
+            _driver = std::make_unique<scenes::SoundTest>(scenes::SoundTest::Mode::NesPulse);
+            break;
+        case 7:
+            _driver = std::make_unique<scenes::SoundTest>(L"walk_the_invisible", L"walk the invisible (FamiStudio TXT)");
+            break;
+        case 8:
+            _driver = std::make_unique<scenes::SoundTest>(L"r3_dr_wily_stage_1", L"Rockman 3 - Dr. Wily Stage 1");
+            break;
+        case 9:
+            _driver = std::make_unique<scenes::SoundTest>(scenes::SoundTest::Mode::ApuPreemption);
+            break;
+        case 10:
+            _driver = std::make_unique<scenes::SoundTest>(scenes::SoundTest::Mode::FamiStudioSfx);
             break;
         default:
             throw std::invalid_argument("Invalid script number");

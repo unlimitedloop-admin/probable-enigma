@@ -41,6 +41,7 @@ namespace mm2hack::core::assembly
         else
         {
             // Default behavior: use fixed delta time scaled by the time scale factor.
+            _stepOnce = false;
             _delta = _fixedDt * _scale;
             ++_advancedFrames;
         }

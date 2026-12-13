@@ -59,7 +59,8 @@ namespace mm2hack::apps::scenes
         // Deliberately has no case in BackdoorMenu.cpp's ValidatePhaseState()/
         // Load() switches -- a save captured while this phase is active is
         // rejected on load rather than partially supported.
-        SpriteTest
+        SpriteTest,
+        SoundTest
     };
 
     // Interface for different phases of the BackdoorMenu class

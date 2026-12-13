@@ -4,6 +4,9 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <Windows.h>
+
+#include "apps/systems/audio/ApuVoice.h"
 #include "GraphicsConfig.h"
 #include "HudConfig.h"
 #include "input/Jpbtn.h"
@@ -11,10 +14,16 @@
 #include "input/KeyToken.h"
 #include "InputLoadResult.h"
 #include "SoundConfig.h"
+#include "wchar.h"
 
 namespace
 {
     namespace inp = mm2hack::input;
+
+    constexpr std::array kSoundVoiceKeys{
+        L"Pulse1Enabled", L"Pulse2Enabled", L"TriangleEnabled", L"NoiseEnabled", L"DpcmEnabled"
+    };
+    static_assert(kSoundVoiceKeys.size() == mm2hack::apps::systems::audio::kApuVoiceCount);
 
     inline uint16_t ParseU16(const wchar_t* ws)
     {
@@ -181,6 +190,11 @@ namespace mm2hack::config
         WritePrivateProfileString(L"Sound", L"SE", std::to_wstring(config.se).c_str(), path.c_str());
         WritePrivateProfileString(L"Sound", L"Enabled", config.enabled ? L"1" : L"0", path.c_str());
         WritePrivateProfileString(L"Sound", L"Source", std::to_wstring(config.sourceIndex).c_str(), path.c_str());
+        for (std::size_t index = 0; index < kSoundVoiceKeys.size(); ++index)
+        {
+            WritePrivateProfileString(L"Sound", kSoundVoiceKeys[index],
+                config.voiceEnabled[index] ? L"1" : L"0", path.c_str());
+        }
     }
 
     void ConfigUIManager::LoadSoundConfig(SoundConfig& config)
@@ -202,6 +216,8 @@ namespace mm2hack::config
 
         GetPrivateProfileString(L"Sound", L"Source", L"0", buffer, 32, path.c_str());
         config.sourceIndex = _wtoi(buffer);
+        for (std::size_t index = 0; index < kSoundVoiceKeys.size(); ++index)
+            config.voiceEnabled[index] = GetPrivateProfileInt(L"Sound", kSoundVoiceKeys[index], 1, path.c_str()) != 0;
     }
 
     void ConfigUIManager::SaveHudConfig(const HudConfig& config)

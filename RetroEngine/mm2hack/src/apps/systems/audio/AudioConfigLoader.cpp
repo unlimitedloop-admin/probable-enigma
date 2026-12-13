@@ -2,8 +2,8 @@
 
 #include "AudioConfigLoader.h"
 
-#include <cmath>
 #include <exception>
+#include <fstream>
 #include <iterator>
 #include <string_view>
 #include <unordered_map>
@@ -51,25 +51,6 @@ namespace mm2hack::apps::systems::audio
             const std::int64_t parsed = value->get<std::int64_t>();
             if (parsed < minimum || parsed > maximum) return false;
             result = static_cast<int>(parsed);
-            return true;
-        }
-
-        bool try_read_nonnegative_number(
-            const json& object,
-            const char* key,
-            double& result)
-        {
-            const auto value = object.find(key);
-            if (value == object.end())
-            {
-                result = 0.0;
-                return true;
-            }
-            if (!value->is_number()) return false;
-
-            const double parsed = value->get<double>();
-            if (!std::isfinite(parsed) || parsed < 0.0) return false;
-            result = parsed;
             return true;
         }
 
@@ -124,28 +105,11 @@ namespace mm2hack::apps::systems::audio
             return true;
         }
 
-        bool try_parse_bgm_channel(const json& source, BgmChannelConfig& result)
-        {
-            if (!source.is_object() ||
-                !try_read_file(source, result.file) ||
-                !try_read_voice(source, result.voice))
-            {
-                return false;
-            }
-            return try_read_integer(
-                source,
-                "volume",
-                config::SystemConfig::kAudioMaxVolume,
-                0,
-                config::SystemConfig::kAudioMaxVolume,
-                result.volume);
-        }
-
         bool try_parse_se_channel(const json& source, SeChannelConfig& result)
         {
             int priority = static_cast<int>(SePriority::Normal);
             if (!source.is_object() ||
-                !try_read_file(source, result.file) ||
+                source.contains("file") ||
                 !try_read_voice(source, result.voice) ||
                 !try_read_integer(
                     source,
@@ -168,56 +132,54 @@ namespace mm2hack::apps::systems::audio
             return true;
         }
 
+        bool try_read_famistudio_source(const json& source, FamiStudioSource& result)
+        {
+            FamiStudioSource track;
+            const auto song = source.find("song");
+            if (source.value("source", std::string{}) != "famistudio_txt" || song == source.end() ||
+                !song->is_string() || source.contains("loop_start") || source.contains("loop_end") ||
+                !try_read_file(source, track.file))
+                return false;
+            track.song = song->get<std::string>();
+            if (track.song.empty()) return false;
+            result = std::move(track);
+            return true;
+        }
+
         bool try_parse_bgm(const json& source, BgmConfig& result)
         {
-            if (!source.is_object()) return false;
-            const auto channels = source.find("channels");
-            if (channels == source.end() || !channels->is_array() || channels->empty())
-            {
-                return false;
-            }
-
-            for (const auto& channel_json : *channels)
-            {
-                BgmChannelConfig channel{};
-                if (!try_parse_bgm_channel(channel_json, channel)) return false;
-                result.channels.push_back(std::move(channel));
-            }
-            return has_unique_voices(result.channels) &&
-                try_read_nonnegative_number(source, "loop_start", result.loopStart) &&
-                try_read_nonnegative_number(source, "loop_end", result.loopEnd);
+            return source.is_object() && !source.contains("channels") &&
+                try_read_famistudio_source(source, result.famiStudio);
         }
 
         bool try_parse_se(const json& source, SeConfig& result)
         {
-            if (!source.is_object()) return false;
+            if (!source.is_object() || !try_read_famistudio_source(source, result.famiStudio))
+                return false;
+
             const auto channels = source.find("channels");
-            if (channels != source.end())
-            {
-                if (!channels->is_array() || channels->empty()) return false;
-                for (const auto& channel_json : *channels)
-                {
-                    SeChannelConfig channel{};
-                    if (!try_parse_se_channel(channel_json, channel)) return false;
-                    result.channels.push_back(std::move(channel));
-                }
-            }
-            else
+            if (channels == source.end() || !channels->is_array() || channels->empty())
+                return false;
+            for (const auto& channel_json : *channels)
             {
                 SeChannelConfig channel{};
-                if (!try_parse_se_channel(source, channel)) return false;
-                result.channels.push_back(std::move(channel));
+                if (!try_parse_se_channel(channel_json, channel)) return false;
+                result.channels.push_back(channel);
             }
-
-            if (!has_unique_voices(result.channels) ||
-                !try_read_restore_policy(source, result.restorePolicy) ||
-                !try_read_nonnegative_number(source, "loop_start", result.loopStart) ||
-                !try_read_nonnegative_number(source, "loop_end", result.loopEnd))
+            const auto preserve = source.find("preserve_pulse_phase");
+            if (preserve != source.end())
             {
-                return false;
+                if (!preserve->is_boolean()) return false;
+                result.preservePulsePhase = preserve->get<bool>();
             }
-            return result.restorePolicy != SeRestorePolicy::Continuous ||
-                (result.loopEnd > result.loopStart && result.loopEnd > 0.0);
+            const auto bandLimit = source.find("band_limit_pulse");
+            if (bandLimit != source.end())
+            {
+                if (!bandLimit->is_boolean()) return false;
+                result.bandLimitPulse = bandLimit->get<bool>();
+            }
+            return has_unique_voices(result.channels) &&
+                try_read_restore_policy(source, result.restorePolicy);
         }
 
         bool try_parse_config(
@@ -252,6 +214,13 @@ namespace mm2hack::apps::systems::audio
             }
             return true;
         }
+    }
+
+    void AudioConfigLoader::Include(const AudioConfigLoader& source, bool includeSe)
+    {
+        _bgmConfigs.insert(source._bgmConfigs.begin(), source._bgmConfigs.end());
+        if (includeSe)
+            _seConfigs.insert(source._seConfigs.begin(), source._seConfigs.end());
     }
 
     bool AudioConfigLoader::LoadFromFile(const std::wstring& filepath)
