@@ -2,8 +2,10 @@
 
 #include "SequenceManager.h"
 
-#include "apps/runtime/GameContext.h"
+#include <DxLib.h>
+
 #include "apps/resources/ResourceManager.h"
+#include "apps/runtime/GameContext.h"
 #include "apps/scenes/SceneManager.h"
 #include "core/GameState.h"
 #include "core/GameStateManager.h"

@@ -58,7 +58,8 @@ void render(const Song& song, ApuVoice voice, const std::filesystem::path& folde
         const auto state = track.nextFrame();
         trace << frame << ',' << sampleAt(frame) << ',' << slot << ',' << row << ','
               << state.timer << ',' << state.volume << ',' << state.duty << ',' << state.attack << '\n';
-        for (auto i = sampleAt(frame); i < sampleAt(frame + 1); ++i) {
+        for (auto i = sampleAt(frame); i < sampleAt(static_cast<int64_t>(frame) + 1); ++i)
+        {
             const int level = track.nextLevel();
             const auto pcm = dac.sample(
                 voice == ApuVoice::Pulse1 || voice == ApuVoice::Pulse2 ? level : 0,

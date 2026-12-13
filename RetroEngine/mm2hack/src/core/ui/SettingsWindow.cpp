@@ -3,6 +3,8 @@
 #include "SettingsWindow.h"
 
 #include <libloaderapi.h>
+
+#include "apps/resources/ResourceManager.h"
 #include "apps/runtime/GameContext.h"
 #include "CheatCodeInjectionUI.h"
 #include "config/ConfigUIManager.h"
@@ -130,7 +132,7 @@ namespace mm2hack::core::ui
         }
         if (_sound_ui)
         {
-            _sound_ui->ApplySettings();
+            _sound_ui->SaveSettings();
             applySoundToAudio_();
         }
     }
@@ -198,10 +200,5 @@ namespace mm2hack::core::ui
             buttonApplyposX, buttonApplyposY, 80, 28,
             _hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_BUTTON_APPLY)), GetModuleHandle(nullptr), nullptr);
         uiStyle.ApplyUIFont(buttonApply);
-    }
-
-    SettingsWindow* SettingsWindow::getThis_(HWND hwnd)
-    {
-        return hwnd ? reinterpret_cast<SettingsWindow*>(GetWindowLongPtr(hwnd, GWLP_USERDATA)) : nullptr;
     }
 }

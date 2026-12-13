@@ -8,22 +8,15 @@
 //==============================================================================
 #pragma once
 
-#include "ISoundChannel.h"
-
 #include <cstdint>
-#include <string>
+#include <span>
 
 #include "config/SystemConfig.h"
+#include "ISoundChannel.h"
 
 namespace mm2hack::apps::systems::audio
 {
-    enum class SoundChip { APU, VRC6, MMC5, N163 };
-
-    struct ChannelInfo
-    {
-        SoundChip chip;
-        int index;
-    };
+    enum class SoundChip { APU, VRC6, /*MMC5,*/ N163 };     // Sound chip types for audio playback
 
     // Sound channel implementation
     class SoundChannel : public ISoundChannel
@@ -61,16 +54,10 @@ namespace mm2hack::apps::systems::audio
         // Update every frame (for fade processing, etc.)
         void Update() override;
 
-        // Set and get sound chip info
-        void SetChipInfo(SoundChip chip, int index);
-        ChannelInfo GetChipInfo() const;
-
         // Get the handle of the sound channel (for external use)
         int GetNativeHandle() const override { return _handle; }
 
     private:
-        const std::wstring kClassName{ L"SoundChannel" };
-
         const int MAX_VOLUME = config::SystemConfig::kAudioMaxVolume;
 
         int _handle = -1;
@@ -83,8 +70,5 @@ namespace mm2hack::apps::systems::audio
         int _fade_target = MAX_VOLUME;
         int _fade_step = 0;
         int _fade_frames_remaining = 0;
-
-        SoundChip _chip = SoundChip::APU;
-        int _chipIndex = 0;
     };
 }

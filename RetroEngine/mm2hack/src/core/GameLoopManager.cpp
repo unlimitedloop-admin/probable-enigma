@@ -3,6 +3,8 @@
 #include "GameLoopManager.h"
 
 #include <exception>
+#include <DxLib.h>
+
 #include "apps/resources/ResourceManager.h"
 #include "apps/runtime/GameContext.h"
 #include "apps/sequence/SequenceManager.h"
@@ -10,6 +12,9 @@
 #include "assembly/ISnapshotProvider.h"
 #include "assembly/StandardTimeController.h"
 #include "config/ConfigUIManager.h"
+#include "exceptions/CoreException.h"
+#include "exceptions/ErrorHandler.h"
+#include "exceptions/ErrorLevel.h"
 #include "GameState.h"
 #include "GameStateManager.h"
 #include "overlay/PauseManager.h"

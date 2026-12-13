@@ -2,8 +2,16 @@
 
 #include "SeManager.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include "ApuVoice.h"
 #include "ApuVoiceArbiter.h"
@@ -111,7 +119,8 @@ namespace mm2hack::apps::systems::audio
             claims.push_back({ se.voices[index], se.priority[index] });
         }
 
-        auto nextArbiter = _voiceArbiter;
+        // Commit ownership only after every new playback channel is ready.
+        ApuVoiceArbiter nextArbiter = _voiceArbiter;
         const ApuVoiceAcquisition acquisition = nextArbiter.Acquire(name, claims);
         if (!acquisition.accepted) return;
 

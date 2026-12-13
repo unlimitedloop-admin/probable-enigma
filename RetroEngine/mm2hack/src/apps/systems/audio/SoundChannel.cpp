@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <string>
+#include <span>
+
+#include <DxLib.h>
 
 namespace mm2hack::apps::systems::audio
 {
@@ -53,7 +55,6 @@ namespace mm2hack::apps::systems::audio
         {
             _wasPaused = false;
             DxLib::PlaySoundMem(_handle, loop ? DX_PLAYTYPE_LOOP : DX_PLAYTYPE_BACK);
-            //utils::debug_log(L"[SoundChannel] Play: handle={}, loop={}", _handle, loop);
         }
     }
 
@@ -112,9 +113,8 @@ namespace mm2hack::apps::systems::audio
         _volume = std::clamp(volume, 0, MAX_VOLUME);
         if (_handle != -1)
         {
-            auto i = DxLib::ChangeVolumeSoundMem(_volume, _handle);
+            DxLib::ChangeVolumeSoundMem(_volume, _handle);
         }
-        //utils::debug_log(L"[SoundChannel] SetVolume: vol={}, handle={}", volume, _handle);
     }
 
     int SoundChannel::GetVolume() const
@@ -171,16 +171,5 @@ namespace mm2hack::apps::systems::audio
                 SetVolume(_fade_target);
             }
         }
-    }
-
-    void SoundChannel::SetChipInfo(SoundChip chip, int index)
-    {
-        _chip = chip;
-        _chipIndex = index;
-    }
-
-    ChannelInfo SoundChannel::GetChipInfo() const
-    {
-        return { _chip, _chipIndex };
     }
 }

@@ -14,6 +14,7 @@
 #include <memory>
 #include <numbers>
 #include <numeric>
+#include <ranges>
 #include <regex>
 #include <stdexcept>
 #include <string>
@@ -410,18 +411,19 @@ namespace mm2hack::apps::systems::audio::nes
         {
             if (_slot == _song.slots) return {};
             const auto [begin, end] = (*_events)[_slot].equal_range(_row);
+            const auto events = std::ranges::subrange(begin, end);
             if (_voice == ApuVoice::Dpcm)
             {
                 _state = {};
                 if (_frame >= _dpcmUntil)
                     _dpcm.stop();
-                for (auto it = begin; it != end; ++it)
-                    applyDpcm(*it->second, _frame);
+                for (const auto& event : events)
+                    applyDpcm(*event.second, _frame);
             }
             else
             {
-                for (auto it = begin; it != end; ++it)
-                    _sequencer.apply(_song, *it->second, _frame, _voice);
+                for (const auto& event : events)
+                    _sequencer.apply(_song, *event.second, _frame, _voice);
                 _state = _sequencer.tick(_frame, _voice);
             }
             if (_state.attack && !_preservePulsePhase)

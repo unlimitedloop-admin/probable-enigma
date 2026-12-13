@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <Windows.h>
+
 #include "CheatCodeInjectionUI.h"
 #include "CommonUIStyle.h"
 #include "GraphicsSettingsUI.h"
@@ -45,7 +46,6 @@ namespace mm2hack::core::ui
         void applySoundToAudio_();
         void setHandle_(HWND hwnd);
         void createContent_(Tab tab);
-        static SettingsWindow* getThis_(HWND hwnd);
 
     private:
         inline static constexpr LPCWSTR kClassName{ L"SettingsWindowClass" };

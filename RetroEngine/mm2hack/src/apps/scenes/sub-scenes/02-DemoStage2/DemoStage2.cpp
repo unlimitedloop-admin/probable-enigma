@@ -5,7 +5,9 @@
 #include <istream>
 #include <ostream>
 #include <span>
+#include <DxLib.h>
 
+#include "apps/foundation/math/CoordinateTypes.h"
 #include "apps/foundation/NES/NESPalette.h"
 #include "apps/rendering/bg/BGTileAnimator.h"
 #include "apps/rendering/bg/BGTileManager.h"
@@ -26,16 +28,18 @@
 #include "apps/systems/audio/BgmTransportState.h"
 #include "apps/systems/audio/SeTransportState.h"
 #include "apps/systems/physics/TileAttribute.h"
-#include "apps/world/entity/enemy/lists/EnemyLists.h"
 #include "apps/world/entity/avatar/PlayerParams.h"
+#include "apps/world/entity/enemy/lists/EnemyLists.h"
 #include "apps/world/entity/EntityManager.h"
 #include "apps/world/entity/EntityStateFactory.h"
 #include "apps/world/entity/IEntity.h"
+#include "apps/world/session/PlayerSession.h"
 #include "apps/world/stage/StageDefinitionLoader.h"
 #include "config/GameAssets.h"
 #include "config/PathDefsJsonProps.h"
 #include "core/assembly/FilteredJoystickInputProvider.h"
 #include "core/save/StateIO.h"
+#include "exceptions/CoreException.h"
 #include "utils/output_debug.h"
 #include "utils/string_converter.h"
 

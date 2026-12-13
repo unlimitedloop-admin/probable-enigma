@@ -2,27 +2,35 @@
 
 #include "AudioManager.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <deque>
 #include <exception>
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#include <DxLib.h>
 
 #include "ApuVoice.h"
 #include "AudioConfigLoader.h"
 #include "AudioInitializer.h"
 #include "BgmTransportState.h"
-#include "ChannelManager.h"
 #include "config/SoundConfig.h"
 #include "FamiStudioApuTrack.h"
 #include "NesApuOscillators.h"
+#include "SeManager.h"
 #include "SeTransportState.h"
 #include "SoundChannel.h"
 #include "utils/output_debug.h"
@@ -72,7 +80,7 @@ namespace mm2hack::apps::systems::audio
         {
             const auto end = EndSample();
             if (sample < end) return sample;
-            const auto loopStart = nes::sampleAt(song.frames() - song.frames(song.loop));
+            const auto loopStart = nes::sampleAt(static_cast<int64_t>(song.frames()) - song.frames(song.loop));
             return loopStart + (sample - end) % (end - loopStart);
         }
 

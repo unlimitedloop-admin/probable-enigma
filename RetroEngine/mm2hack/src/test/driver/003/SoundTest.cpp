@@ -4,10 +4,14 @@
 
 #include <array>
 #include <cstdint>
+#include <DxLib.h>
 
 #include "apps/runtime/GameContext.h"
+#include "apps/systems/audio/ApuVoice.h"
 #include "apps/systems/audio/ApuVoiceArbiter.h"
 #include "apps/systems/audio/FamiStudioApuTrack.h"
+#include "apps/systems/audio/NesApuOscillators.h"
+#include "apps/systems/audio/SePriority.h"
 #include "core/assembly/InputTypes.h"
 #include "input/Jpbtn.h"
 
@@ -275,7 +279,7 @@ namespace mm2hack::apps::scenes
             return true;
         }
 
-        std::array<std::int16_t, pulseBufferSamples> pcm;
+        std::array<std::int16_t, pulseBufferSamples> pcm{};
         for (int i = 0; i < neededSamples; ++i)
         {
             pcm[i] = _preemption ? _preemption->NextSample() :

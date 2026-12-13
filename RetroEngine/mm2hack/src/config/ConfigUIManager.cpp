@@ -4,6 +4,9 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <Windows.h>
+
+#include "apps/systems/audio/ApuVoice.h"
 #include "GraphicsConfig.h"
 #include "HudConfig.h"
 #include "input/Jpbtn.h"
@@ -11,6 +14,7 @@
 #include "input/KeyToken.h"
 #include "InputLoadResult.h"
 #include "SoundConfig.h"
+#include "wchar.h"
 
 namespace
 {

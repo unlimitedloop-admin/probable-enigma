@@ -3,9 +3,9 @@
 #include "SoundSettingsUI.h"
 
 #include <CommCtrl.h>
-#include <sysinfoapi.h>
 #include <Windowsx.h>
-#include "apps/runtime/GameContext.h"
+
+#include "apps/systems/audio/ApuVoice.h"
 #include "CommonUIStyle.h"
 #include "config/ConfigUIManager.h"
 #include "config/SoundConfig.h"
@@ -73,7 +73,7 @@ namespace mm2hack::core::ui
         loadSettings_();
     }
 
-    void SoundSettingsUI::ApplySettings() const
+    void SoundSettingsUI::SaveSettings() const
     {
         config::SoundConfig config;
         config.master = static_cast<int>(SendMessage(_slider_master, TBM_GETPOS, 0, 0));
@@ -84,39 +84,7 @@ namespace mm2hack::core::ui
         for (std::size_t index = 0; index < _voiceChecks.size(); ++index)
             config.voiceEnabled[index] = Button_GetCheck(_voiceChecks[index]) == BST_CHECKED;
 
-        // Save to INI.
         config::ConfigUIManager::SaveSoundConfig(config);
-
-        // To apply the settings, we need to access the ResourceManager.
-        auto& ctx = apps::runtime::GameContext::GetInstance();
-        if (ctx.GetResourceManagerPtr())
-        {
-            auto& audio = ctx.GetResourceManager().GetAudioManager();
-            audio.ApplyConfig(config);
-        }
-    }
-
-    void SoundSettingsUI::OnScroll(WPARAM wParam, LPARAM lParam)
-    {
-        ULONGLONG now = GetTickCount64();
-        if (now - _last_update_tick < kUpdateInterval)
-            return;     // Throttle updates
-
-        _last_update_tick = now;
-        HWND hwnd = (HWND)lParam;
-        if (hwnd == _slider_master || hwnd == _slider_bgm || hwnd == _slider_se)
-        {
-            ApplySettings();
-        }
-    }
-
-    void SoundSettingsUI::OnCommand(WPARAM wParam, LPARAM lParam) const
-    {
-        HWND hwnd = (HWND)lParam;
-        if (hwnd == _check_sound_enabled || hwnd == _combo_source)
-        {
-            ApplySettings();
-        }
     }
 
     void SoundSettingsUI::createSlider_(LPCWSTR label, int x, int y, HWND& out_slider) const

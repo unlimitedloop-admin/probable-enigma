@@ -9,7 +9,6 @@
 #pragma once
 
 #include <array>
-#include <string>
 #include <Windows.h>
 
 #include "apps/systems/audio/ApuVoice.h"
@@ -21,15 +20,11 @@ namespace mm2hack::core::ui
     {
     public:
         explicit SoundSettingsUI(HWND parent);
-        ~SoundSettingsUI() {}
 
         // Create the controls for the sound settings UI
         void CreateControls();
-        // Submit the selected settings.
-        void ApplySettings() const;
-
-        void OnScroll(WPARAM wParam, LPARAM lParam);
-        void OnCommand(WPARAM wParam, LPARAM lParam) const;
+        // Save the selected settings.
+        void SaveSettings() const;
 
     private:
         void createSlider_(LPCWSTR label, int x, int y, HWND& out_slider) const;    // Helper to create a slider control
@@ -37,8 +32,6 @@ namespace mm2hack::core::ui
         void loadSettings_() const;                                                 // Load settings from config and apply to UI controls
 
     private:
-        const std::wstring kClassName{ L"SoundSettingsUI" };
-
         HWND _parent;
 
         HWND _slider_master;
@@ -47,8 +40,5 @@ namespace mm2hack::core::ui
         HWND _check_sound_enabled;
         HWND _combo_source;
         std::array<HWND, apps::systems::audio::kApuVoiceCount> _voiceChecks{};
-
-        mutable ULONGLONG _last_update_tick = 0;
-        const ULONGLONG kUpdateInterval = 30;       // Update interval in milliseconds
     };
 }

@@ -2,11 +2,15 @@
 
 #include "AudioInitializer.h"
 
+#include <cmath>
+#include <exception>
 #include <numbers>
+#include <numeric>
 
 #include "ApuVoice.h"
 #include "AudioConfigLoader.h"
 #include "FamiStudioApuTrack.h"
+#include "NesApuOscillators.h"
 #include "SeManager.h"
 #include "SePriority.h"
 
@@ -78,7 +82,7 @@ namespace mm2hack::apps::systems::audio
                 const auto song = nes::load(source.file, source.song);
                 const auto count = static_cast<std::size_t>(nes::sampleAt(song.frames()));
                 if (song.loop >= 0)
-                    loopStartSample = nes::sampleAt(song.frames() - song.frames(song.loop));
+                    loopStartSample = nes::sampleAt(static_cast<int64_t>(song.frames()) - song.frames(song.loop));
                 pcm.resize(voices.size());
                 for (std::size_t index = 0; index < kApuVoiceCount; ++index)
                 {

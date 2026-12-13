@@ -16,7 +16,6 @@
 #include "core/GameState.h"
 #include "core/GameStateManager.h"
 #include "core/overlay/InputConfigOverlay.h"
-#include "core/overlay/PauseManager.h"
 #include "core/save/SaveData.h"
 #include "core/save/SaveSystem.h"
 #include "core/ui/SettingsWindow.h"

@@ -3,6 +3,7 @@
 #include "SaveStateTests.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -16,12 +17,17 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <ratio>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#include <Windows.h>
+#include <DxLib.h>
 
 #include "apps/foundation/math/CoordinateTypes.h"
 #include "apps/rendering/bg/BGTileAnimator.h"
@@ -41,19 +47,27 @@
 #include "apps/systems/audio/SePriority.h"
 #include "apps/systems/audio/SeRestorePolicy.h"
 #include "apps/systems/audio/SeTransportState.h"
+#include "apps/systems/audio/SoundChannel.h"
+#include "apps/systems/physics/CollisionLayer.h"
 #include "apps/systems/physics/ILadderService.h"
 #include "apps/systems/physics/ITerrainProbe.h"
 #include "apps/systems/physics/Probes.h"
 #include "apps/systems/physics/TileAttribute.h"
 #include "apps/systems/scrolling/atomic/IScrollRuleProvider.h"
 #include "apps/systems/scrolling/atomic/ScrollTypes.h"
+#include "apps/world/entity/avatar/AvatarStatus.h"
 #include "apps/world/entity/avatar/PlayerEntity.h"
 #include "apps/world/entity/avatar/PlayerEntityState.h"
+#include "apps/world/entity/avatar/PlayerFrameOutput.h"
+#include "apps/world/entity/common/SpawnProjectileCommand.h"
+#include "apps/world/entity/effects/ProjectileEntity.h"
+#include "apps/world/entity/enemy/animation/AnimationStatePlayer.h"
+#include "apps/world/entity/enemy/animation/AnimationTypes.h"
+#include "apps/world/entity/enemy/EnemyEntity.h"
 #include "apps/world/entity/enemy/lists/EnemyLists.h"
 #include "apps/world/entity/EntityManager.h"
 #include "apps/world/entity/EntityStateFactory.h"
-#include "apps/world/entity/enemy/EnemyEntity.h"
-#include "apps/world/entity/effects/ProjectileEntity.h"
+#include "apps/world/entity/IEntity.h"
 #include "apps/world/session/PlayerSession.h"
 #include "config/SoundConfig.h"
 #include "core/assembly/InputTypes.h"
@@ -549,7 +563,7 @@ namespace mm2hack::test
                 EqualSaveData(before_incompatible_load, destination),
                 L"reject incompatible game content without mutating destination");
 
-            auto corrupted_compatibility_id = canonical;
+            std::vector<std::uint8_t> corrupted_compatibility_id = canonical;
             constexpr std::size_t kCompatibilityIdOffset = 12;
             corrupted_compatibility_id[kCompatibilityIdOffset] ^= 0x01;
             runner.Check(
@@ -558,20 +572,20 @@ namespace mm2hack::test
                     LoadResult::Corrupt),
                 L"classify unchecked compatibility-ID edits as corruption");
 
-            auto bad_magic = canonical;
+            std::vector<std::uint8_t> bad_magic = canonical;
             bad_magic.front() ^= 0xFF;
             runner.Check(
                 rejects_without_mutation(bad_magic, LoadResult::Corrupt),
                 L"reject bad save-file magic without mutating destination");
 
-            auto bad_version = canonical;
+            std::vector<std::uint8_t> bad_version = canonical;
             constexpr std::size_t kVersionOffset = 8;
             bad_version[kVersionOffset] ^= 0x01;
             runner.Check(
                 rejects_without_mutation(bad_version, LoadResult::UnsupportedVersion),
                 L"reject unsupported save-file version without mutating destination");
 
-            auto oversized = canonical;
+            std::vector<std::uint8_t> oversized = canonical;
             constexpr std::size_t kPayloadSizeOffset = 28;
             for (std::size_t index = 0; index < sizeof(std::uint32_t); ++index)
             {
@@ -581,27 +595,27 @@ namespace mm2hack::test
                 rejects_without_mutation(oversized, LoadResult::Corrupt),
                 L"reject oversized save-file payload without allocation");
 
-            auto corrupted_metadata = canonical;
+            std::vector<std::uint8_t> corrupted_metadata = canonical;
             constexpr std::size_t kSequenceIdOffset = 20;
             corrupted_metadata[kSequenceIdOffset] ^= 0x01;
             runner.Check(
                 rejects_without_mutation(corrupted_metadata, LoadResult::Corrupt),
                 L"reject save-file metadata checksum mismatch");
 
-            auto corrupted_checksum = canonical;
+            std::vector<std::uint8_t> corrupted_checksum = canonical;
             constexpr std::size_t kChecksumOffset = 32;
             corrupted_checksum[kChecksumOffset] ^= 0x01;
             runner.Check(
                 rejects_without_mutation(corrupted_checksum, LoadResult::Corrupt),
                 L"reject save-file checksum corruption");
 
-            auto corrupted_payload = canonical;
+            std::vector<std::uint8_t> corrupted_payload = canonical;
             corrupted_payload.back() ^= 0x01;
             runner.Check(
                 rejects_without_mutation(corrupted_payload, LoadResult::Corrupt),
                 L"reject save-file payload checksum mismatch");
 
-            auto trailing = canonical;
+            std::vector<std::uint8_t> trailing = canonical;
             trailing.push_back(0xA5);
             runner.Check(
                 rejects_without_mutation(trailing, LoadResult::Corrupt),
@@ -610,7 +624,7 @@ namespace mm2hack::test
             bool rejected_all_truncations = true;
             for (std::size_t size = 0; size < canonical.size(); ++size)
             {
-                auto truncated = canonical;
+                std::vector<std::uint8_t> truncated = canonical;
                 truncated.resize(size);
                 if (!rejects_without_mutation(truncated, LoadResult::Corrupt))
                 {
@@ -802,12 +816,12 @@ namespace mm2hack::test
                 record.payload.assign(payload.begin(), payload.end());
                 for (std::size_t size = 0; size < record.payload.size(); ++size)
                 {
-                    auto truncated = record;
+                    EntityStateRecord truncated = record;
                     truncated.payload.resize(size);
                     runner.Check(!EntityStateFactory::ValidateRecord(truncated) && !factory.Create(truncated),
                         L"truncated projectile record rejected");
                 }
-                auto unknown = record;
+                EntityStateRecord unknown = record;
                 // Four F64 kinematic values and one draw-layer byte precede the U16 appearance.
                 unknown.payload[33] = 0xff;
                 unknown.payload[34] = 0xff;
@@ -947,7 +961,7 @@ namespace mm2hack::test
             const auto claim = nes::sampleAt(112);
             const auto release = nes::sampleAt(120);
             const auto next_note = nes::sampleAt(128);
-            const auto pulse2_index = ToIndex(ApuVoice::Pulse2);
+            constexpr auto pulse2_index = ToIndex(ApuVoice::Pulse2);
             bool matched = true;
             bool mute_was_audible = false;
             for (std::int64_t sample = 0; sample < nes::sampleAt(136); ++sample)
@@ -1193,7 +1207,7 @@ namespace mm2hack::test
                 EqualBgmTransport(before_decode_failure, decoded),
                 L"invalid BGM codec input preserves destination state");
 
-            auto oversized_position = snapshot;
+            BgmTransportState oversized_position = snapshot;
             oversized_position.voices.front().position_milliseconds =
                 apps::systems::audio::BgmVoiceTransportState::kMaxPositionMilliseconds + 1;
             runner.Check(
@@ -1268,7 +1282,7 @@ namespace mm2hack::test
                 EqualSeTransport(saved, captured),
                 L"restore the last addressable PCM sample");
 
-            auto out_of_range = saved;
+            SeTransportState out_of_range = saved;
             out_of_range.master_volume = 100;
             out_of_range.continuous_instances.front().voices.front().position_milliseconds = 1001;
             runner.Check(!se.RestoreState(out_of_range) && se.IsVoiceOwnedBySe(ApuVoice::Pulse2) &&
@@ -1436,7 +1450,7 @@ namespace mm2hack::test
                 L"restore continuous SE and discard transient ownership");
 
             const SeTransportState before_rejection = round_trip;
-            auto invalid = snapshot;
+            SeTransportState invalid = snapshot;
             invalid.continuous_instances.front().name = L"missing";
             const bool rejected = !restored.ValidateState(invalid) &&
                 !restored.RestoreState(invalid);
@@ -1463,7 +1477,7 @@ namespace mm2hack::test
             bool rejected_all_truncations = true;
             for (std::size_t size = 0; size < valid.size(); ++size)
             {
-                auto truncated = valid;
+                std::vector<std::uint8_t> truncated = valid;
                 truncated.resize(size);
                 if (IsValidDemoStage2Payload(truncated))
                 {
@@ -1473,15 +1487,15 @@ namespace mm2hack::test
             }
             runner.Check(rejected_all_truncations, L"reject every truncated payload");
 
-            auto trailing = valid;
+            std::vector<std::uint8_t> trailing = valid;
             trailing.push_back(0xA5);
             runner.Check(!IsValidDemoStage2Payload(trailing), L"reject trailing payload bytes");
 
-            auto bad_version = valid;
+            std::vector<std::uint8_t> bad_version = valid;
             bad_version[0] ^= 0x01;
             runner.Check(!IsValidDemoStage2Payload(bad_version), L"reject unknown scene version");
 
-            auto obsolete_version = valid;
+            std::vector<std::uint8_t> obsolete_version = valid;
             obsolete_version[0] = 1;
             obsolete_version[1] = 0;
             obsolete_version[2] = 0;
@@ -1490,21 +1504,21 @@ namespace mm2hack::test
                 !IsValidDemoStage2Payload(obsolete_version),
                 L"reject obsolete DemoStage2 version without BGM state");
 
-            auto bgm_only_version = valid;
+            std::vector<std::uint8_t> bgm_only_version = valid;
             bgm_only_version[0] = 2;
             runner.Check(
                 !IsValidDemoStage2Payload(bgm_only_version),
                 L"reject obsolete DemoStage2 version without SE state");
 
-            auto bad_phase = valid;
+            std::vector<std::uint8_t> bad_phase = valid;
             bad_phase[4] = 0xFF;
             runner.Check(!IsValidDemoStage2Payload(bad_phase), L"reject unknown phase type");
 
-            auto bad_page = valid;
+            std::vector<std::uint8_t> bad_page = valid;
             bad_page[5] = 0x01;
             runner.Check(!IsValidDemoStage2Payload(bad_page), L"reject inconsistent page identity");
 
-            auto bad_component = entities;
+            EntityManagerState bad_component = entities;
             bad_component.records.front().component_version = 0xFFFF;
             std::vector<std::uint8_t> bad_component_payload{};
             runner.Check(
@@ -1512,8 +1526,8 @@ namespace mm2hack::test
                 !IsValidDemoStage2Payload(bad_component_payload),
                 L"reject unknown entity component version");
 
-            auto duplicate_player = entities;
-            auto duplicate_record = duplicate_player.records.front();
+            EntityManagerState duplicate_player = entities;
+            apps::world::entity::EntityStateRecord duplicate_record = duplicate_player.records.front();
             duplicate_record.instance_id = duplicate_player.next_instance_id;
             ++duplicate_player.next_instance_id;
             duplicate_player.records.emplace_back(std::move(duplicate_record));
@@ -1539,7 +1553,7 @@ namespace mm2hack::test
                 return;
             }
 
-            auto invalid = before;
+            EntityManagerState invalid = before;
             invalid.records.front().component_version = 0xFFFF;
             const TestAssets assets{};
             const EntityStateFactory factory(assets);
@@ -1769,7 +1783,7 @@ namespace mm2hack::test
             if (!audio.CaptureSeState(se) || se.continuous_instances.size() != 1)
                 return 55;
 
-            auto legacy = se;
+            SeTransportState legacy = se;
             legacy.continuous_instances.front().playback_status = SePlaybackStatus::Paused;
             if (!audio.RestoreSeState(legacy, true) || !audio.CaptureSeState(se) ||
                 !EqualSeTransport(se, legacy))
@@ -2034,9 +2048,9 @@ namespace mm2hack::test
                         result = 26;
                     else
                     {
-                        auto invalid = migrated;
+                        BgmTransportState invalid = migrated;
                         invalid.fami_studio_sample = 1'000'000'000;
-                        auto unknown = migrated;
+                        BgmTransportState unknown = migrated;
                         unknown.track_name = L"missing";
                         BgmTransportState unchanged{};
                         if (audio.ValidateBgmState(unknown) || audio.RestoreBgmState(invalid) ||
