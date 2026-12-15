@@ -120,7 +120,7 @@ namespace mm2hack::apps::world::entity::enemy
         constexpr int kMaximumAnimCounter = 36'000;
 
         return kinematic.IsValid() &&
-            kind <= EnemyKind::FlyBoy &&
+            kind <= EnemyKind::Tatebo &&
             palette_preset_index >= 0 && palette_preset_index <= 255 &&
             facing_texture_offset_left >= -65'535 && facing_texture_offset_left <= 65'535 &&
             toughness >= 0 && toughness <= 1'000 &&
@@ -357,15 +357,32 @@ namespace mm2hack::apps::world::entity::enemy
                 const double speed_px_per_sec = spec.speed_px_per_frame * kFramesPerSecond;
 
                 common::SpawnProjectileCommand cmd{};
-                cmd.spawnPos = pos + Vec2{ 0.0, abilities_().projectile_spawn_offset_y };
+                cmd.spawnPos = pos + Vec2{ _facing * spec.offset_x, abilities_().projectile_spawn_offset_y + spec.offset_y };
                 cmd.velocity = Vec2{ dir_x * speed_px_per_sec, dir_y * speed_px_per_sec };
+                if (spec.gravity_px_per_frame2 > 0.0)
+                {
+                    if (!_has_player_pos) continue;
+                    // Use the player's position at launch, including signed height difference.
+                    const double g = spec.gravity_px_per_frame2;
+                    const double apex = std::min(cmd.spawnPos.y, _player_pos.y) - spec.arc_height_px;
+                    const double rise = std::sqrt(2.0 * (cmd.spawnPos.y - apex) / g);
+                    const double fall = std::sqrt(2.0 * (_player_pos.y - apex) / g);
+                    cmd.velocity = Vec2{
+                        (_player_pos.x - cmd.spawnPos.x) * kFramesPerSecond / (rise + fall),
+                        -g * rise * kFramesPerSecond };
+                    cmd.gravity = g * kFramesPerSecond * kFramesPerSecond;
+                }
+                cmd.terrainCollisionEnabled = spec.terrain_collision_enabled;
                 cmd.drawLayer = Layer::Effects;
-                cmd.appearance = common::ProjectileAppearance::EnemyEnergy;
+                cmd.appearance = spec.use_shell_sprite ? common::ProjectileAppearance::EnemyShell
+                                                       : common::ProjectileAppearance::EnemyEnergy;
                 cmd.baseTexture = 0;
                 cmd.visual = common::ProjectileVisual::Normal;
                 cmd.lifeSec = -1.0; // alive until it leaves the active view, same sentinel as the player's shots
-                cmd.power = abilities_().projectile_power;
-                cmd.hitHalfSize = abilities_().projectile_hit_half_size;
+                cmd.power = spec.power >= 0 ? spec.power : abilities_().projectile_power;
+                cmd.hitHalfSize = spec.hit_half_size.x > 0.0
+                    ? spec.hit_half_size : abilities_().projectile_hit_half_size;
+                cmd.playFireSound = spec.play_fire_sound;
                 cmd.collisionLayer = CollisionLayer::ProjectileEnemy;
                 cmd.weapon = systems::physics::WeaponId::EnemyShot;
 

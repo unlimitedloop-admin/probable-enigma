@@ -1,0 +1,93 @@
+{
+    "id": "tatebo",
+    "enemy_type": "minion",
+    "name": "TATEBO",
+    "abilities": {
+        "hp": "0x05",
+        "contact_power": "0x04",
+        "contact_while_deflecting": true,
+        "projectile_power": "0x02",
+        "move_speed_px_per_sec": 0,
+        "sprite_half_size": { "x": 16, "y": 16 },
+        "hitbox_half_size": { "x": 13, "y": 12 },
+        "hitbox_offset_y": 2,
+        "facing_texture_offset_left": -4,
+        "projectile_hit_half_size": { "x": 2, "y": 2 }
+    },
+    "initial_state": "idle",
+    "states": [
+        {
+            "id": "idle",
+            "allow_movement": false,
+            "deflects_attacks": true,
+            "frames": [{ "tile": 4, "wait": "hold" }],
+            "transitions": [
+                { "when": "player_near", "x": 72, "y": 160, "to": "aim" }
+            ]
+        },
+        {
+            "id": "aim",
+            "allow_movement": false,
+            "deflects_attacks": true,
+            "frames": [{ "tile": 5, "wait": 3 }],
+            "transitions": [
+                { "when": "clip_finished", "to": "guard", "projectile_spawns": [
+                    {
+                        "motion": "ballistic",
+                        "gravity_px_per_frame2": 0.125,
+                        "arc_height_px": 36,
+                        "offset_x": 6, "offset_y": -10,
+                        "appearance": "enemy_projectile_n1",
+                        "power": "0x03",
+                        "hit_half_size": { "x": 1.5, "y": 1.5 },
+                        "terrain_collision_enabled": false
+                    }
+                ] }
+            ]
+        },
+        {
+            "id": "guard",
+            "allow_movement": false,
+            "deflects_attacks": true,
+            "frames": [{ "tile": 5, "wait": 3 }, { "tile": 4, "wait": "hold" }],
+            "transitions": [{ "when": "timer", "frames": 45, "to": "raise" }]
+        },
+        {
+            "id": "raise",
+            "allow_movement": false,
+            "track_player_facing": false,
+            "frames": [{ "tile": 6, "wait": 27 }, { "tile": 7, "wait": 3 }],
+            "transitions": [{ "when": "clip_finished", "to": "burst" }]
+        },
+        {
+            "id": "burst",
+            "allow_movement": false,
+            "track_player_facing": false,
+            "frames": [{ "tile": 7, "wait": 3 }, { "tile": 6, "wait": "hold" }],
+            "burst": {
+                "count": 5,
+                "interval_frames": 6,
+                "play_fire_sound": false,
+                "motion": "linear",
+                "angle_deg": 0,
+                "speed_px_per_frame": 4,
+                "offset_x": 13, "offset_y": 6,
+                "appearance": "enemy_projectile_n0",
+                "terrain_collision_enabled": false
+            },
+            "transitions": [{ "when": "timer", "after_burst_frames": 12, "to": "cooldown" }]
+        },
+        {
+            "id": "cooldown",
+            "allow_movement": false,
+            "deflects_attacks": true,
+            "frames": [{ "tile": 4, "wait": "hold" }],
+            "transitions": [
+                { "when": "player_near", "min_frames": 177, "x": 72, "y": 160, "to": "aim" }
+            ]
+        }
+    ],
+    "palette_presets": [
+        { "id": "default", "mappings": [] }
+    ]
+}

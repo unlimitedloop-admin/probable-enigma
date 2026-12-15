@@ -1095,7 +1095,10 @@ namespace mm2hack::apps::scenes::phases
                 // One shot per firing enemy this frame, not one per bullet --
                 // e.g. Met's 3-way volley on waking up is a single "it fired"
                 // cue, not three overlapping copies of the same SE.
-                audio.PlaySe(L"enemy_fire");
+                if (std::any_of(spawns.begin(), spawns.end(), [](const auto& shot) { return shot.playFireSound; }))
+                {
+                    audio.PlaySe(L"enemy_fire");
+                }
                 for (const auto& cmd : spawns)
                 {
                     auto& projectile = _ctx->entity_mgr->Spawn<world::entity::effects::ProjectileEntity>(cmd, *_ctx->asset_provider);

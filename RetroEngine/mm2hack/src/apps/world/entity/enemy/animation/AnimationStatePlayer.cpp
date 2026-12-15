@@ -82,7 +82,8 @@ namespace mm2hack::apps::world::entity::enemy::animation
                 fires = !inputs.grounded;
                 break;
             case AnimationCondition::PlayerNear:
-                fires = inputs.player_dx <= transition.param_x &&
+                fires = _state_elapsed >= transition.param_frames &&
+                    inputs.player_dx <= transition.param_x &&
                     inputs.player_dy <= transition.param_y;
                 break;
             default:
@@ -114,6 +115,14 @@ namespace mm2hack::apps::world::entity::enemy::animation
                 _pending_counter_increment_requested = transition.increments_shared_counter;
             }
             break;
+        }
+
+        const auto& current = _def->states[static_cast<std::size_t>(_state_index)];
+        if (current.burst_count > 0 && current.burst_interval > 0 &&
+            _state_elapsed % current.burst_interval == 0 &&
+            _state_elapsed / current.burst_interval < current.burst_count)
+        {
+            _pending_projectile_spawns = { &current.burst_shot, 1 };
         }
     }
 

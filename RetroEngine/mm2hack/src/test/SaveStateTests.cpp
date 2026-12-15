@@ -62,6 +62,8 @@
 #include "apps/world/entity/common/SpawnProjectileCommand.h"
 #include "apps/world/entity/effects/ProjectileEntity.h"
 #include "apps/world/entity/enemy/animation/AnimationStatePlayer.h"
+#include "apps/world/entity/enemy/animation/EnemyDefinitionLoader.h"
+#include "apps/systems/view/ViewState.h"
 #include "apps/world/entity/enemy/animation/AnimationTypes.h"
 #include "apps/world/entity/enemy/EnemyEntity.h"
 #include "apps/world/entity/enemy/lists/EnemyLists.h"
@@ -422,6 +424,7 @@ namespace mm2hack::test
             SpriteManagerId MissBubbleEffectSprite() const noexcept override { return 11; }
             SpriteManagerId HealthMeterSprite() const noexcept override { return 12; }
             SpriteManagerId EnemyProjectileSprite() const noexcept override { return 10; }
+            SpriteManagerId EnemyShellSprite() const noexcept override { return 11; }
             BGTileManagerId BgTilesetId() const noexcept override { return 8; }
             bool TryEnemySprite(
                 apps::world::entity::enemy::EnemyKind kind,
@@ -771,6 +774,65 @@ namespace mm2hack::test
             runner.Check(!missing_definition.IsAlive(), L"reject missing enemy definition");
         }
 
+        void TestEnemyShotSequence(TestRunner& runner)
+        {
+            using namespace apps::world::entity;
+            using namespace enemy;
+            // Keep tuning in the game JSON independent of this regression fixture.
+            animation::EnemyDefinition def;
+            const bool loaded = animation::EnemyDefinitionLoader::LoadFromJson(R"({
+                "id":"test","name":"test","enemy_type":"minion","initial_state":"idle",
+                "abilities":{"move_speed_px_per_sec":0,"contact_power":4,"contact_while_deflecting":true},
+                "states":[
+                    {"id":"idle","deflects_attacks":true,"frames":[{"tile":0,"wait":"hold"}],"transitions":[
+                        {"when":"player_near","x":72,"y":160,"to":"guard","projectile_spawns":[
+                            {"motion":"ballistic","appearance":"enemy_projectile_n1","power":3,
+                             "hit_half_size":{"x":1.5,"y":1.5}}
+                        ]}]},
+                    {"id":"guard","frames":[{"tile":1,"wait":"hold"}],
+                     "transitions":[{"when":"timer","frames":2,"to":"burst"}]},
+                    {"id":"burst","track_player_facing":false,"frames":[{"tile":2,"wait":"hold"}],
+                     "burst":{"count":5,"interval_frames":6,"speed_px_per_frame":4,"play_fire_sound":false},
+                     "transitions":[{"when":"timer","after_burst_frames":12,"to":"idle"}]}
+                ]})", def);
+            runner.Check(loaded, L"load targeted shell and burst");
+            if (!loaded) return;
+            constexpr double dt = 1.0 / 60.0;
+            TestAssets assets;
+            apps::systems::view::ViewState view{};
+            for (int dy : { -64, 0, 64 })
+            {
+                EnemyEntity shooter(EnemyKind::Tatebo, {128, 96}, 1, 0, &def, 2);
+                runner.Check(shooter.DeflectsAttacks() && shooter.AttackPower() == 4, L"contact stays active behind shield");
+                shooter.SetPlayerPosition({56, 96.0 + dy});
+                shooter.Update(nullptr, dt);
+                auto shots = shooter.ConsumePendingProjectileSpawns();
+                runner.Check(shots.size() == 1, L"launch at horizontal range limit");
+                if (shots.empty()) continue;
+                runner.Check(shots.front().playFireSound && shots.front().hitHalfSize.x == 1.5 &&
+                    shots.front().hitHalfSize.y == 1.5, L"shell overrides collision size and keeps firing sound");
+                effects::ProjectileEntity shell(shots.front(), assets);
+                const int ticks = dy == 0 ? 48 : 64;
+                for (int i = 0; i < ticks; ++i) shell.Update(&view, dt);
+                runner.Check(shell.IsAlive() && std::abs(shell.pos.x - 56) < 1e-6 &&
+                    std::abs(shell.pos.y - (96 + dy)) < 1e-6 && shell.vel.y > 0,
+                    L"arc crosses launch-time target while descending");
+                for (int i = 1; i <= 38; ++i)
+                {
+                    if (i == 3) shooter.SetPlayerPosition({200, 96});
+                    shooter.Update(nullptr, dt);
+                    shots = shooter.ConsumePendingProjectileSpawns();
+                    const bool fire = i >= 2 && i <= 26 && (i - 2) % 6 == 0;
+                    runner.Check(shots.size() == (fire ? 1u : 0u) &&
+                        (!fire || (shots.front().velocity.x == -240 && shots.front().velocity.y == 0 &&
+                            !shots.front().playFireSound && shots.front().hitHalfSize.x == 2.0 &&
+                            shots.front().hitHalfSize.y == 2.0)),
+                        L"fixed facing and six-frame spacing through burst");
+                }
+                runner.Check(shooter.CaptureState().anim_state_index == 0, L"recover after final shot");
+            }
+        }
+
         void TestProjectileAppearanceRestoration(TestRunner& runner)
         {
             using namespace apps::world::entity;
@@ -782,19 +844,22 @@ namespace mm2hack::test
             {
                 SpriteManagerId PlayerAttackSprite() const noexcept override { return 104; }
                 SpriteManagerId EnemyProjectileSprite() const noexcept override { return 110; }
+                SpriteManagerId EnemyShellSprite() const noexcept override { return 111; }
             } reloaded;
             struct MissingAssets : TestAssets
             {
                 SpriteManagerId EnemyProjectileSprite() const noexcept override { return static_cast<SpriteManagerId>(-1); }
+                SpriteManagerId EnemyShellSprite() const noexcept override { return static_cast<SpriteManagerId>(-1); }
             } missing;
             EntityStateFactory factory(reloaded);
-            for (auto appearance : { ProjectileAppearance::PlayerBuster, ProjectileAppearance::EnemyEnergy })
+            for (auto appearance : { ProjectileAppearance::PlayerBuster, ProjectileAppearance::EnemyEnergy, ProjectileAppearance::EnemyShell })
             for (auto visual : { ProjectileVisual::Normal, ProjectileVisual::ChargeLevel1, ProjectileVisual::ChargeLevel2 })
             for (bool deflected : { false, true })
             {
-                if (appearance == ProjectileAppearance::EnemyEnergy && visual != ProjectileVisual::Normal) continue;
+                if (appearance != ProjectileAppearance::PlayerBuster && visual != ProjectileVisual::Normal) continue;
                 common::SpawnProjectileCommand cmd;
                 cmd.appearance = appearance;
+                cmd.gravity = appearance == ProjectileAppearance::EnemyShell ? 450.0 : 0.0;
                 cmd.visual = visual;
                 cmd.baseTexture = appearance == ProjectileAppearance::PlayerBuster ? 32 : 0;
                 cmd.collisionLayer = appearance == ProjectileAppearance::PlayerBuster
@@ -848,7 +913,12 @@ namespace mm2hack::test
                         projectile->SpriteId() == reloaded.ProjectileSprite(appearance),
                         L"unknown appearance rejected without replacing live sprite");
                 }
-                if (appearance == ProjectileAppearance::EnemyEnergy)
+                auto legacy = record;
+                legacy.component_version = 5;
+                legacy.payload.resize(legacy.payload.size() - sizeof(double));
+                runner.Check(bool(factory.Create(legacy)) == (appearance != ProjectileAppearance::EnemyShell),
+                    L"v5 records restore only pre-gravity appearances");
+                if (appearance != ProjectileAppearance::PlayerBuster)
                     runner.Check(!EntityStateFactory(missing).Create(record), L"missing projectile asset rejects restore");
                 record.component_version = 4;
                 runner.Check(!EntityStateFactory::ValidateRecord(record) && !factory.Create(record),
@@ -2231,6 +2301,7 @@ namespace mm2hack::test
             TestSeTransportState(runner);
             TestSaveFileEnvelope(runner);
             TestEnemyRestoreBoundaries(runner);
+            TestEnemyShotSequence(runner);
             TestProjectileAppearanceRestoration(runner);
             TestRestoredChargeInputReconciliation(runner);
             TestCorruptionValidation(runner);

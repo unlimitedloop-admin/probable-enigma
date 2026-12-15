@@ -78,10 +78,10 @@ namespace mm2hack::apps::world::entity::effects
             writer.WriteU8(static_cast<std::uint8_t>(collision_layer)) &&
             writer.WriteU8(static_cast<std::uint8_t>(weapon)) &&
             writer.WriteBool(terrain_collision_enabled) &&
-            writer.WriteBool(deflected);
+            writer.WriteBool(deflected) && writer.WriteF64(gravity);
     }
 
-    bool ProjectileEntityState::Load(core::save::StateReader& reader)
+    bool ProjectileEntityState::Load(core::save::StateReader& reader, bool has_gravity)
     {
         ProjectileEntityState loaded{};
         std::uint16_t encoded_appearance{};
@@ -105,7 +105,8 @@ namespace mm2hack::apps::world::entity::effects
             !reader.ReadU8(encoded_collision_layer) ||
             !reader.ReadU8(encoded_weapon) ||
             !reader.ReadBool(loaded.terrain_collision_enabled) ||
-            !reader.ReadBool(loaded.deflected))
+            !reader.ReadBool(loaded.deflected) ||
+            (has_gravity && !reader.ReadF64(loaded.gravity)))
         {
             return false;
         }
@@ -127,6 +128,7 @@ namespace mm2hack::apps::world::entity::effects
         constexpr double kMaximumDurationSeconds = 3'600.0;
         constexpr double kMaximumHitHalfSize = 256.0;
         return kinematic.IsValid() && common::IsKnownProjectileAppearance(appearance) &&
+            std::isfinite(gravity) && gravity >= 0.0 && gravity <= 36000.0 &&
             draw_layer >= systems::view::Layer::Background &&
             draw_layer <= systems::view::Layer::Overlay &&
             base_texture >= 0 && base_texture <= 65'535 &&
@@ -150,6 +152,7 @@ namespace mm2hack::apps::world::entity::effects
     {
         pos = cmd.spawnPos;
         vel = cmd.velocity;
+        _gravity = cmd.gravity;
 
         _appearance = cmd.appearance;
         _id = _assets.ProjectileSprite(_appearance);
@@ -206,6 +209,7 @@ namespace mm2hack::apps::world::entity::effects
             .weapon = _weapon,
             .terrain_collision_enabled = _terrain_collision_enabled,
             .deflected = _deflected,
+            .gravity = _gravity,
         };
     }
 
@@ -233,6 +237,7 @@ namespace mm2hack::apps::world::entity::effects
         _weapon = state.weapon;
         _terrain_collision_enabled = state.terrain_collision_enabled;
         _deflected = state.deflected;
+        _gravity = state.gravity;
         _pending_deflected = false;
         _half = RenderHalfSizeForVisual(_visual, usesDeflectedGraphic_());
         return true;
@@ -250,7 +255,10 @@ namespace mm2hack::apps::world::entity::effects
             return;
         }
 
+        // Integrate constant acceleration exactly to match the calculated arc.
         pos += vel * dt;
+        pos.y += 0.5 * _gravity * dt * dt;
+        vel.y += _gravity * dt;
         _age_sec += dt;
         ++_elapsed_ticks;
 
@@ -268,6 +276,7 @@ namespace mm2hack::apps::world::entity::effects
             return;
         }
 
+        // An arc above the viewport can still descend back into play.
         constexpr double margin = 32.0;
 
         const double left = view->viewWorldX - margin;
@@ -275,7 +284,7 @@ namespace mm2hack::apps::world::entity::effects
         const double top = view->viewWorldY - margin;
         const double bottom = view->viewWorldY + view->viewH + margin;
 
-        if (pos.x < left || pos.x > right || pos.y < top || pos.y > bottom)
+        if (pos.x < left || pos.x > right || (_gravity == 0.0 && pos.y < top) || pos.y > bottom)
         {
             Kill();
         }

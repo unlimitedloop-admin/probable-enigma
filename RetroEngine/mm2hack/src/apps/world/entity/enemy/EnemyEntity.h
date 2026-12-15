@@ -224,12 +224,11 @@ namespace mm2hack::apps::world::entity::enemy
         [[nodiscard]] bool DeflectsAttacks() const noexcept override { return _animator.DeflectsAttacks(); }
 
         // IAttackInfo -- contact damage (touching this enemy's body directly).
-        // Returns 0 (no damage; see DamageTable::ComputeDamage()) while
-        // deflecting, so a helmeted Met is safe to stand against, same as it
-        // being immune to the Buster in that state.
+        // Met disables contact damage behind its helmet. Shield users can opt in.
         [[nodiscard]] int AttackPower() const noexcept override
         {
-            return DeflectsAttacks() ? 0 : abilities_().contact_power;
+            const auto& abilities = abilities_();
+            return DeflectsAttacks() && !abilities.contact_while_deflecting ? 0 : abilities.contact_power;
         }
         [[nodiscard]] systems::physics::WeaponId Weapon() const noexcept override
         {

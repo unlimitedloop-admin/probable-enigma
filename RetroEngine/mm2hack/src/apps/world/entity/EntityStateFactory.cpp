@@ -49,14 +49,16 @@ namespace mm2hack::apps::world::entity
 
         bool ParseProjectile(const EntityStateRecord& record, effects::ProjectileEntityState& state)
         {
-            if (record.component_version != effects::ProjectileEntity::kStateVersion)
+            const bool legacy = record.component_version == 5; // Straight shots without gravity.
+            if (!legacy && record.component_version != effects::ProjectileEntity::kStateVersion)
             {
                 return false;
             }
             return ParseState(record, state,
-                [](effects::ProjectileEntityState& value, core::save::StateReader& reader)
+                [legacy](effects::ProjectileEntityState& value, core::save::StateReader& reader)
                 {
-                    return value.Load(reader);
+                    return value.Load(reader, !legacy) &&
+                        (!legacy || value.appearance != common::ProjectileAppearance::EnemyShell);
                 });
         }
 

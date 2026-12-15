@@ -31,6 +31,7 @@ namespace mm2hack::apps::resources::assets
         SpriteManagerId miss_bubble_effect{};
         SpriteManagerId health_meter{};
         SpriteManagerId enemy_projectile{};
+        SpriteManagerId enemy_shell{};
 
         std::unordered_map<world::entity::enemy::EnemyKind, SpriteManagerId> enemies{};
         // [kind][palette preset index into EnemyDefinition::palette_presets] -> recolored sprite id.

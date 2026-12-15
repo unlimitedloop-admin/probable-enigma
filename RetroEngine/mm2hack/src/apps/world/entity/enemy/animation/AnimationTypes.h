@@ -97,12 +97,21 @@ namespace mm2hack::apps::world::entity::enemy::animation
     {
         double angle_deg{ 0.0 };
         double speed_px_per_frame{ 0.0 };
+        double gravity_px_per_frame2{}; // Positive for a player-targeted arc.
+        double arc_height_px{};
+        double offset_x{}; // Forward along facing.
+        double offset_y{};
+        int power{ -1 }; // Inherit the enemy's default.
+        bool use_shell_sprite{};
+        bool terrain_collision_enabled{};
+        bool play_fire_sound{ true };
+        foundation::math::Vec2 hit_half_size{}; // Zero inherits projectile_hit_half_size.
     };
 
     struct AnimationTransition final
     {
         AnimationCondition condition{ AnimationCondition::Timer };
-        int param_frames{ 0 };     // Timer: frames to wait in-state before firing
+        int param_frames{ 0 };     // Timer delay or minimum state age for PlayerNear
         double param_x{ 0.0 };     // PlayerNear: horizontal trigger half-range, px
         double param_y{ 0.0 };     // PlayerNear: vertical trigger half-range, px
         std::string to_state;      // Target AnimationState::id
@@ -160,6 +169,11 @@ namespace mm2hack::apps::world::entity::enemy::animation
         // systems::physics::IDeflector, EnemyEntity::DeflectsAttacks()).
         // Met's `idle` (still hidden under its helmet) sets this true.
         bool deflects_attacks{ false };
+
+        // First shot on entry. StateElapsed also drives the remaining shots after restore.
+        ProjectileSpawnSpec burst_shot{};
+        int burst_count{};
+        int burst_interval{};
     };
 
     // One creature's full animation graph, loaded once from its JSON pattern
@@ -218,7 +232,8 @@ namespace mm2hack::apps::world::entity::enemy::animation
         // 0 = invincible (every weapon immune, HP never moves); N = dies after
         // N hits' worth of accumulated normal-shot power.
         int hp{ 0x01 };
-        int contact_power{ 0x01 };      // Damage dealt by touching its body (never while deflecting)
+        int contact_power{ 0x01 };
+        bool contact_while_deflecting{ false }; // A helmeted Met is safe to touch.
         int projectile_power{ 0x01 };   // Damage carried by each shot its animation graph fires
 
         // Base horizontal speed for whatever locomotion the current animation

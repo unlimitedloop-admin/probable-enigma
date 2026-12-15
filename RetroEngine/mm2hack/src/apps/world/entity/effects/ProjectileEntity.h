@@ -48,9 +48,10 @@ namespace mm2hack::apps::world::entity::effects
         systems::physics::WeaponId weapon{ systems::physics::WeaponId::Buster };
         bool terrain_collision_enabled{ false };
         bool deflected{ false };
+        double gravity{};
 
         bool Save(core::save::StateWriter& writer) const;
-        bool Load(core::save::StateReader& reader);
+        bool Load(core::save::StateReader& reader, bool has_gravity = true);
         [[nodiscard]] bool IsValid() const noexcept;
     };
 
@@ -64,7 +65,7 @@ namespace mm2hack::apps::world::entity::effects
         using TileAttribute = systems::physics::TileAttribute;
 
     public:
-        static constexpr std::uint16_t kStateVersion{ 5 };   // 5: persistent appearance ID; older records rejected
+        static constexpr std::uint16_t kStateVersion{ 6 };   // 6: per-projectile gravity
 
         ProjectileEntity(const common::SpawnProjectileCommand& cmd, const scenes::IStageAssetProvider& assets);
         ProjectileEntity(
@@ -166,6 +167,7 @@ namespace mm2hack::apps::world::entity::effects
         // it's a single symmetric 16x16, so it's the same whichever way the
         // shot now flies. Saved.
         bool _deflected{ false };
+        double _gravity{};
 
         const systems::physics::ITerrainProbe* _terrain{ nullptr }; // Not saved; re-wired externally
         bool _pending_deflected{ false };               // Not saved; see ConsumeDeflected()

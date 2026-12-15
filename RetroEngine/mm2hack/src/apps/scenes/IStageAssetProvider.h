@@ -35,6 +35,7 @@ namespace mm2hack::apps::scenes
             {
             case ProjectileAppearance::PlayerBuster: return PlayerAttackSprite();
             case ProjectileAppearance::EnemyEnergy: return EnemyProjectileSprite();
+            case ProjectileAppearance::EnemyShell: return EnemyShellSprite();
             default: return static_cast<SpriteManagerId>(-1);
             }
         }
@@ -49,6 +50,7 @@ namespace mm2hack::apps::scenes
         // Shared across every shooting enemy kind (see AnimationTransition::
         // projectile_spawns) -- one sprite, not per-EnemyKind like TryEnemySprite.
         virtual SpriteManagerId EnemyProjectileSprite() const noexcept = 0;
+        virtual SpriteManagerId EnemyShellSprite() const noexcept { return static_cast<SpriteManagerId>(-1); }
 
         virtual bool TryEnemySprite(world::entity::enemy::EnemyKind kind, SpriteManagerId& out) const noexcept = 0;
         // Same lookup, but for a specific palette preset (see StageSpriteBank::

@@ -524,40 +524,32 @@ namespace mm2hack::apps::scenes
             MM2H_GRAPHPROPS(HealthMeter));
         if (_spriteBank.health_meter == SpriteManagerId(-1)) return false;
 
-        const auto metall_sprite = spriteLoader.Load(
-            L"MetallArmy",
-            MM2H_GRAPHICS(MetallArmy),
-            MM2H_GRAPHPROPS(MetallArmy));
-        if (metall_sprite == SpriteManagerId(-1)) return false;
-        _spriteBank.enemies[world::entity::enemy::EnemyKind::Met] = metall_sprite;
-
-        // Animation state graph + palette presets for Met, then one recolored
-        // sprite id per preset (index 0 is always `metall_sprite` itself --
-        // preset 0 is required to have empty mappings, i.e. the sheet's
-        // original colors -- see EnemyDefinitionLoader).
+        using world::entity::enemy::EnemyKind;
+        auto load_enemy = [&](EnemyKind kind, const std::wstring& name, std::wstring_view png,
+                              std::wstring_view props, const std::wstring& definition)
         {
-            using world::entity::enemy::EnemyKind;
-            auto& enemyDefs = resource.GetEnemyDefinitionCatalog();
-            if (!enemyDefs.LoadForKind(EnemyKind::Met, L"assets\\data\\enemies\\METALL.json"))
-            {
-                return false;
-            }
-            const auto* met_def = enemyDefs.Find(EnemyKind::Met);
-            if (met_def == nullptr) return false;
+            const auto sprite = spriteLoader.Load(name, png, props);
+            if (sprite == SpriteManagerId(-1)) return false;
+            _spriteBank.enemies[kind] = sprite;
 
-            auto& variants = _spriteBank.enemy_palette_variants[EnemyKind::Met];
-            for (std::size_t i = 0; i < met_def->palette_presets.size(); ++i)
+            auto& enemyDefs = resource.GetEnemyDefinitionCatalog();
+            if (!enemyDefs.LoadForKind(kind, definition)) return false;
+            const auto* def = enemyDefs.Find(kind);
+            if (def == nullptr) return false;
+
+            auto& variants = _spriteBank.enemy_palette_variants[kind];
+            for (std::size_t i = 0; i < def->palette_presets.size(); ++i)
             {
-                const auto& preset = met_def->palette_presets[i];
+                const auto& preset = def->palette_presets[i];
                 if (preset.mappings.empty())
                 {
-                    variants[static_cast<int>(i)] = metall_sprite;
+                    variants[static_cast<int>(i)] = sprite;
                     continue;
                 }
 
-                const std::wstring variant_name = L"MetallArmy_" + utils::utf8_to_wstring(preset.id);
+                const std::wstring variant_name = name + L"_" + utils::utf8_to_wstring(preset.id);
                 const auto variant_id = spriteLoader.Load(
-                    variant_name, MM2H_GRAPHICS(MetallArmy), MM2H_GRAPHPROPS(MetallArmy));
+                    variant_name, png, props);
                 if (variant_id == SpriteManagerId(-1)) return false;
 
                 std::vector<rendering::sprite::SpriteAtlas::PaletteColorMapping> mappings;
@@ -570,7 +562,17 @@ namespace mm2hack::apps::scenes
 
                 variants[static_cast<int>(i)] = variant_id;
             }
-        }
+            return true;
+        };
+
+        if (!load_enemy(EnemyKind::Met, L"MetallArmy", MM2H_GRAPHICS(MetallArmy),
+                MM2H_GRAPHPROPS(MetallArmy), L"assets/data/enemies/METALL.json") ||
+            !load_enemy(EnemyKind::Tatebo, L"Tatebo", MM2H_GRAPHICS(Tatebo),
+                MM2H_GRAPHPROPS(Tatebo), L"assets/data/enemies/TATEBO.json")) return false;
+
+        _spriteBank.enemy_shell = spriteLoader.Load(
+            L"EnemyShell", MM2H_GRAPHICS(EnemyShell), MM2H_GRAPHPROPS(EnemyShell));
+        if (_spriteBank.enemy_shell == SpriteManagerId(-1)) return false;
 
         _spriteBank.enemy_projectile = spriteLoader.Load(
             L"EnemyProjectiles",

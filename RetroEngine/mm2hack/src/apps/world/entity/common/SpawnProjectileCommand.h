@@ -23,12 +23,14 @@ namespace mm2hack::apps::world::entity::common
     {
         Invalid = 0,
         PlayerBuster = 1,
-        EnemyEnergy = 2
+        EnemyEnergy = 2,
+        EnemyShell = 3
     };
 
     constexpr bool IsKnownProjectileAppearance(ProjectileAppearance id) noexcept
     {
-        return id == ProjectileAppearance::PlayerBuster || id == ProjectileAppearance::EnemyEnergy;
+        return id == ProjectileAppearance::PlayerBuster || id == ProjectileAppearance::EnemyEnergy ||
+            id == ProjectileAppearance::EnemyShell;
     }
 
     enum class ProjectileVisual : std::uint8_t
@@ -51,6 +53,7 @@ namespace mm2hack::apps::world::entity::common
         std::int32_t animFrames{ 1 };                                       // Number of animation frames for the projectile
         double animFps{ 0.0 };                                              // Animation speed (frames per second)
 
+        double gravity{}; // Downward acceleration in px/s^2
         double lifeSec{ 1.0 };                                              // Lifetime of the projectile in seconds
 
         int power{ 0x01 };                                                  // Attack power (damage) carried on contact
@@ -62,6 +65,7 @@ namespace mm2hack::apps::world::entity::common
         // through terrain unaffected. A weapon whose shots should die or
         // deflect on field contact opts in per spawn.
         bool terrainCollisionEnabled{ false };
+        bool playFireSound{ true }; // Spawn-time cue only.
 
         // Which collidable layer this shot belongs to, and which weapon it's
         // reported as for resistance lookups. Default to the player's own Rock

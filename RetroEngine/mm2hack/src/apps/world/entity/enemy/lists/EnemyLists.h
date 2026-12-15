@@ -20,5 +20,6 @@ namespace mm2hack::apps::world::entity::enemy
         BigEye,
         Batton,
         FlyBoy,
+        Tatebo,
     };
 }

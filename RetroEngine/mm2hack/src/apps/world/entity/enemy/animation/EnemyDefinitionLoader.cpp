@@ -187,6 +187,7 @@ namespace mm2hack::apps::world::entity::enemy::animation
 
             if (!try_read_hex_int(source, "hp", 0, 1'000, defaults.hp, out.hp) ||
                 !try_read_hex_int(source, "contact_power", 0, 1'000, defaults.contact_power, out.contact_power) ||
+                !try_read_bool(source, "contact_while_deflecting", false, out.contact_while_deflecting) ||
                 !try_read_hex_int(source, "projectile_power", 0, 1'000, defaults.projectile_power, out.projectile_power) ||
                 !try_read_bounded_double(source, "move_speed_px_per_sec", 0.0, 1'000.0,
                     defaults.move_speed_px_per_sec, out.move_speed_px_per_sec) ||
@@ -242,7 +243,26 @@ namespace mm2hack::apps::world::entity::enemy::animation
         bool try_parse_projectile_spawn(const json& source, ProjectileSpawnSpec& out)
         {
             if (!source.is_object()) return false;
-            return try_read_double(source, "angle_deg", 0.0, out.angle_deg) &&
+            std::string motion = "linear";
+            std::string appearance = "enemy_projectile_n0";
+            if ((source.contains("motion") && !try_read_string(source, "motion", motion)) ||
+                (source.contains("appearance") && !try_read_string(source, "appearance", appearance)) ||
+                (appearance != "enemy_projectile_n0" && appearance != "enemy_projectile_n1") ||
+                !try_read_bool(source, "play_fire_sound", true, out.play_fire_sound) ||
+                !try_read_vec2(source, "hit_half_size", 0.5, 256.0, {}, out.hit_half_size) ||
+                !try_read_bool(source, "terrain_collision_enabled", false, out.terrain_collision_enabled) ||
+                !try_read_bounded_double(source, "offset_x", -256, 256, 0, out.offset_x) ||
+                !try_read_bounded_double(source, "offset_y", -256, 256, 0, out.offset_y) ||
+                (source.contains("power") && !try_read_hex_int(source, "power", 0, 1000, 0, out.power)))
+                return false;
+
+            out.use_shell_sprite = appearance == "enemy_projectile_n1";
+            if (motion == "ballistic")
+            {
+                return try_read_bounded_double(source, "gravity_px_per_frame2", 0.001, 10.0, 0.125, out.gravity_px_per_frame2) &&
+                    try_read_bounded_double(source, "arc_height_px", 1, 512, 36, out.arc_height_px);
+            }
+            return motion == "linear" && try_read_double(source, "angle_deg", 0.0, out.angle_deg) &&
                 out.angle_deg >= -180.0 && out.angle_deg <= 180.0 &&
                 try_read_nonnegative_double(source, "speed_px_per_frame", 0.0, out.speed_px_per_frame) &&
                 out.speed_px_per_frame > 0.0 && out.speed_px_per_frame <= 100.0;
@@ -285,6 +305,7 @@ namespace mm2hack::apps::world::entity::enemy::animation
             if (when == "timer")
             {
                 out.condition = AnimationCondition::Timer;
+                if (source.contains("after_burst_frames")) return !source.contains("frames");
                 return try_read_int(source, "frames", 1, 36'000, out.param_frames);
             }
             if (when == "clip_finished")
@@ -295,6 +316,8 @@ namespace mm2hack::apps::world::entity::enemy::animation
             if (when == "player_near")
             {
                 out.condition = AnimationCondition::PlayerNear;
+                if (source.contains("min_frames") &&
+                    !try_read_int(source, "min_frames", 0, 36000, out.param_frames)) return false;
                 return try_read_nonnegative_double(source, "x", 0.0, out.param_x) &&
                     try_read_nonnegative_double(source, "y", 0.0, out.param_y);
             }
@@ -321,6 +344,14 @@ namespace mm2hack::apps::world::entity::enemy::animation
             if (!try_read_bool(source, "track_player_facing", true, out.track_player_facing)) return false;
             if (!try_read_bool(source, "deflects_attacks", false, out.deflects_attacks)) return false;
 
+            if (const auto burst = source.find("burst"); burst != source.end())
+            {
+                if (!burst->is_object() ||
+                    !try_read_int(*burst, "count", 1, 256, out.burst_count) ||
+                    !try_read_int(*burst, "interval_frames", 1, 36000, out.burst_interval) ||
+                    !try_parse_projectile_spawn(*burst, out.burst_shot)) return false;
+            }
+
             const auto frames = source.find("frames");
             if (frames == source.end() || !frames->is_array() || frames->empty()) return false;
             for (const auto& frame_json : *frames)
@@ -338,6 +369,14 @@ namespace mm2hack::apps::world::entity::enemy::animation
                 {
                     AnimationTransition transition{};
                     if (!try_parse_transition(transition_json, transition)) return false;
+                    if (transition_json.contains("after_burst_frames"))
+                    {
+                        int recovery{};
+                        if (!out.burst_count || transition.condition != AnimationCondition::Timer ||
+                            !try_read_int(transition_json, "after_burst_frames", 1, 36000, recovery)) return false;
+                        transition.param_frames = (out.burst_count - 1) * out.burst_interval + recovery;
+                        if (transition.param_frames > 36000) return false;
+                    }
                     out.transitions.push_back(std::move(transition));
                 }
             }
@@ -382,7 +421,10 @@ namespace mm2hack::apps::world::entity::enemy::animation
             {
                 for (const auto& transition : state.transitions)
                 {
-                    if (!ids.contains(transition.to_state)) return false;
+                    const int target = animation.FindStateIndex(transition.to_state);
+                    if (target < 0) return false;
+                    if (!transition.projectile_spawns.empty() &&
+                        animation.states[static_cast<std::size_t>(target)].burst_count) return false;
                 }
             }
             return true;
