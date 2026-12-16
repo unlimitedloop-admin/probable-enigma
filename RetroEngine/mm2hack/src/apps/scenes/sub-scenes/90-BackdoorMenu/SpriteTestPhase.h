@@ -12,6 +12,7 @@
 
 #include "BackdoorMenu.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,7 @@ namespace mm2hack::apps::scenes
         {
             Rockman,
             Metall,
+            Tatebo,
         };
 
         // A single named, playable tile sequence for SPRITE TEST's animation
@@ -46,9 +48,7 @@ namespace mm2hack::apps::scenes
         };
 
         // SPRITE TEST's pattern-select + live-preview screen for one
-        // character. Queued by InsideMenuPhase when ROCKMAN/METALL is picked
-        // from the SPRITE TEST top-menu page (topItemIndex_ == 6, see
-        // InsideMenuPhase::EnterSpriteTestRockman_()/EnterSpriteTestMetall_());
+        // character. Queued by InsideMenuPhase from the SPRITE TEST page;
         // returns to that same page on BACK from the pattern list.
         //
         // Debug-only: not wired into BackdoorMenu's save-state machinery
@@ -64,6 +64,7 @@ namespace mm2hack::apps::scenes
 
         public:
             explicit SpriteTestPhase(BackdoorMenu& owner, SpriteTestCharacterId character);
+            ~SpriteTestPhase() override;
 
             void Update() override;
             void RenderWorld() override;
@@ -113,6 +114,8 @@ namespace mm2hack::apps::scenes
         private:
             BackdoorMenu& owner;
             SpriteTestCharacterId character_;
+            struct EnemyPreview;
+            std::unique_ptr<EnemyPreview> enemyPreview_;
             std::wstring characterLabel_;
             SpriteId spriteId_{ static_cast<SpriteId>(-1) };
             int frameCount_{ 0 }; // SpriteManager::FrameCountById(spriteId_), cached in the ctor

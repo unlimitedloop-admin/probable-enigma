@@ -169,6 +169,7 @@ namespace mm2hack::apps::scenes
             // "queue an unrelated phase with a parameter" (see SpriteTestPhase.h).
             void EnterSpriteTestRockman_() noexcept;
             void EnterSpriteTestMetall_() noexcept;
+            void EnterSpriteTestTatebo_() noexcept;
 
             // Action resolvers
             static ActHandler ResolveAction_(Action a) noexcept;

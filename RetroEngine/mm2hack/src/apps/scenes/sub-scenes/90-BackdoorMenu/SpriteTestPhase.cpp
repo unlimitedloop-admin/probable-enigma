@@ -2,15 +2,21 @@
 
 #include "SpriteTestPhase.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <fstream>
 #include <iterator>
 
 #include <nlohmann/json.hpp>
 
 #include "apps/resources/ResourceManager.h"
-#include "apps/runtime/GameContext.h"
+#include "apps/systems/physics/ITerrainProbe.h"
 #include "apps/scenes/PhaseFadeController.h"
+#include "apps/systems/view/RenderContext.h"
+#include "apps/systems/view/ViewState.h"
+#include "apps/world/entity/enemy/EnemyEntity.h"
+#include "apps/world/entity/enemy/animation/EnemyDefinitionLoader.h"
 #include "apps/world/entity/enemy/lists/EnemyLists.h"
 #include "BackdoorMenuCatalog.h"
 #include "BackdoorMenuPhase.h"
@@ -120,26 +126,120 @@ namespace mm2hack::apps::scenes
                 return result;
             }
 
-            std::wstring PatternJsonPathFor(SpriteTestCharacterId character)
-            {
-                switch (character)
-                {
-                case SpriteTestCharacterId::Rockman: return L"assets\\data\\sprite_test\\ROCKMAN.json";
-                case SpriteTestCharacterId::Metall:  return L"assets\\data\\sprite_test\\METALL.json";
-                }
-                return L"";
-            }
-
             std::wstring LabelFor(SpriteTestCharacterId character)
             {
                 switch (character)
                 {
                 case SpriteTestCharacterId::Rockman: return L"ROCKMAN";
                 case SpriteTestCharacterId::Metall:  return L"METALL";
+                case SpriteTestCharacterId::Tatebo:  return L"TATEBO";
                 }
                 return L"";
             }
         }
+
+        // Drive a real enemy with a stationary target. No stage, collision or audio side effects.
+        struct SpriteTestPhase::EnemyPreview
+        {
+            using Shot = world::entity::common::SpawnProjectileCommand;
+            using Vec2 = foundation::math::Vec2;
+            using EnemyKind = world::entity::enemy::EnemyKind;
+
+            // SimpleGravityBody samples the tile under the feet to complete a jump.
+            struct Floor final : systems::physics::ITerrainProbe
+            {
+                using Tile = systems::physics::TileAttribute;
+                using Probes = systems::physics::Probes;
+                static constexpr double top = 128.0;
+                Tile AttributeAt(double, double y) const override { return y >= top ? Tile::Solid : Tile::Empty; }
+                Tile AttributeAt(Vec2 p) const override { return AttributeAt(p.x, p.y); }
+                void SetCurrentPage(std::size_t) noexcept override {}
+                systems::physics::SweepHHit SweepHorizontal(const Probes&, double, bool) const override { return {}; }
+                systems::physics::SweepVHit SweepVertical(const Probes&, Vec2) const override { return {}; }
+                systems::physics::OverlapXFix ResolveOverlapX(const Probes&, double) const override { return {}; }
+                bool IsGroundLike(systems::physics::AvatarDirection, const Probes&, double) const override { return false; }
+            } floor;
+
+            explicit EnemyPreview(EnemyKind enemyKind) : kind(enemyKind) {}
+            EnemyKind kind;
+            world::entity::enemy::animation::EnemyDefinition definition;
+            std::optional<world::entity::enemy::EnemyEntity> enemy;
+            std::vector<Shot> shots;
+            SpriteId energy{}, shell{};
+            systems::view::ViewState view{};
+            bool attacking{};
+            bool finished{};
+
+            void Restart(SpriteId sprite, int pattern)
+            {
+                shots.clear();
+                attacking = finished = false;
+                const auto half = definition.abilities.sprite_half_size;
+                Vec2 origin{ 170 + half.x, 100 + half.y };
+                if (kind == EnemyKind::Met)
+                {
+                    // Match EnemyEntity's one-pixel floor sink without shifting the preview on START.
+                    const double groundedY = Floor::top + 1.0 - half.y;
+                    view.viewWorldY = groundedY - origin.y;
+                    origin.y = groundedY;
+                }
+                enemy.emplace(kind, origin, sprite, 0, &definition, energy);
+                if (kind == EnemyKind::Met)
+                {
+                    enemy->SetTerrainProbe(&floor);
+                    // METALL.json selects RISE on even counters and WALK on odd ones.
+                    enemy->SetSharedAttackCounter(pattern == 1 ? 1 : 0);
+                }
+                double distance = 72.0;
+                const auto& graph = definition.animation;
+                const auto& idle = graph.states[graph.FindStateIndex(graph.initial_state)];
+                for (const auto& transition : idle.transitions)
+                {
+                    if (transition.condition == world::entity::enemy::animation::AnimationCondition::PlayerNear)
+                        distance = std::min(distance, transition.param_x);
+                }
+                enemy->SetFacing(-1);
+                enemy->SetPlayerPosition({ origin.x - distance, origin.y });
+            }
+
+            void Tick()
+            {
+                constexpr double dt = 1.0 / 60.0;
+                for (auto& shot : shots)
+                {
+                    shot.spawnPos += shot.velocity * dt;
+                    shot.spawnPos.y += 0.5 * shot.gravity * dt * dt;
+                    shot.velocity.y += shot.gravity * dt;
+                }
+                std::erase_if(shots, [this](const Shot& shot) {
+                    const auto& p = shot.spawnPos;
+                    return p.x < -8 || p.x > view.viewW + 8 || p.y > view.viewWorldY + view.viewH + 8 ||
+                        (shot.gravity == 0 && p.y < view.viewWorldY - 8);
+                });
+
+                // Hold the first guarded frame after the volley. Let existing shots fly out.
+                if (finished) return;
+                enemy->Update(&view, dt);
+                auto fired = enemy->ConsumePendingProjectileSpawns();
+                shots.insert(shots.end(), fired.begin(), fired.end());
+                if (!enemy->DeflectsAttacks()) attacking = true;
+                else if (attacking) finished = true;
+            }
+
+            void Draw(rendering::sprite::SpriteManager& sprites)
+            {
+                systems::view::RenderContext ctx{ &view };
+                enemy->Render(ctx);
+                for (const auto& shot : shots)
+                {
+                    const bool arc = shot.appearance == world::entity::common::ProjectileAppearance::EnemyShell;
+                    sprites.UseById(arc ? shell : energy, shot.baseTexture,
+                        static_cast<int>(shot.spawnPos.x) - 8, static_cast<int>(shot.spawnPos.y - view.viewWorldY) - 8);
+                }
+            }
+        };
+
+        SpriteTestPhase::~SpriteTestPhase() = default;
 
         SpriteTestPhase::SpriteTestPhase(BackdoorMenu& owner, SpriteTestCharacterId character)
             : owner(owner), character_(character), characterLabel_(LabelFor(character)),
@@ -150,14 +250,39 @@ namespace mm2hack::apps::scenes
             {
             case SpriteTestCharacterId::Rockman:
                 spriteId_ = sprites.Load(L"Player", MM2H_GRAPHICS(Player), MM2H_GRAPHPROPS(Player));
+                patterns_ = LoadPatterns(L"assets/data/sprite_test/ROCKMAN.json");
                 break;
             case SpriteTestCharacterId::Metall:
                 spriteId_ = sprites.Load(L"MetallArmy", MM2H_GRAPHICS(MetallArmy), MM2H_GRAPHPROPS(MetallArmy));
+                enemyPreview_ = std::make_unique<EnemyPreview>(EnemyPreview::EnemyKind::Met);
+                break;
+            case SpriteTestCharacterId::Tatebo:
+                spriteId_ = sprites.Load(L"Tatebo", MM2H_GRAPHICS(Tatebo), MM2H_GRAPHPROPS(Tatebo));
+                enemyPreview_ = std::make_unique<EnemyPreview>(EnemyPreview::EnemyKind::Tatebo);
                 break;
             }
 
+            if (enemyPreview_)
+            {
+                if (world::entity::enemy::animation::EnemyDefinitionLoader::LoadFromFile(
+                    L"assets/data/enemies/" + characterLabel_ + L".json", enemyPreview_->definition))
+                {
+                    enemyPreview_->energy = sprites.Load(L"EnemyProjectiles", MM2H_GRAPHICS(EnemyProjectiles),
+                        MM2H_GRAPHPROPS(EnemyProjectiles));
+                    enemyPreview_->shell = sprites.Load(L"EnemyShell", MM2H_GRAPHICS(EnemyShell), MM2H_GRAPHPROPS(EnemyShell));
+                    if (character_ == SpriteTestCharacterId::Metall)
+                    {
+                        patterns_.push_back({ L"1: RISE", {} });
+                        patterns_.push_back({ L"2: WALK", {} });
+                    }
+                    else
+                    {
+                        patterns_.push_back({ L"1: RAISE", {} });
+                    }
+                }
+            }
+
             frameCount_ = sprites.FrameCountById(spriteId_);
-            patterns_ = LoadPatterns(PatternJsonPathFor(character_));
 
             buildRows_();
         }
@@ -338,6 +463,11 @@ namespace mm2hack::apps::scenes
             }
 
             auto& sprites = owner.Resource()->GetSpriteManager();
+            if (enemyPreview_ && subState_ == SubState::Preview)
+            {
+                enemyPreview_->Draw(sprites);
+                return;
+            }
             sprites.UseById(drawSpriteId, tile, 170, 100);
         }
 
@@ -400,28 +530,15 @@ namespace mm2hack::apps::scenes
 
         void SpriteTestPhase::loadPalettePresets_()
         {
-            using world::entity::enemy::EnemyKind;
-            using world::entity::enemy::animation::EnemyDefinitionCatalog;
-
             paletteLabels_.clear();
             paletteSpriteIds_.clear();
 
             auto& sprites = owner.Resource()->GetSpriteManager();
 
-            if (character_ == SpriteTestCharacterId::Metall)
+            if (enemyPreview_)
             {
-                EnemyDefinitionCatalog& catalog =
-                    runtime::GameContext::GetInstance().GetResourceManager().GetEnemyDefinitionCatalog();
-                const auto* def = catalog.Find(EnemyKind::Met);
-                if (def == nullptr)
-                {
-                    // Not loaded yet -- SPRITE TEST can be reached before any
-                    // stage has touched the real gameplay catalog.
-                    catalog.LoadForKind(EnemyKind::Met, L"assets\\data\\enemies\\METALL.json");
-                    def = catalog.Find(EnemyKind::Met);
-                }
-
-                if (def != nullptr && !def->palette_presets.empty())
+                const auto* def = &enemyPreview_->definition;
+                if (!def->palette_presets.empty())
                 {
                     for (std::size_t i = 0; i < def->palette_presets.size(); ++i)
                     {
@@ -436,9 +553,10 @@ namespace mm2hack::apps::scenes
 
                         bool created = false;
                         const std::wstring variantName =
-                            L"MetallArmy_SpriteTest_" + utils::utf8_to_wstring(preset.id);
-                        const SpriteId variantId = sprites.Load(
-                            variantName, MM2H_GRAPHICS(MetallArmy), MM2H_GRAPHPROPS(MetallArmy), &created);
+                            characterLabel_ + L"_SpriteTest_" + utils::utf8_to_wstring(preset.id);
+                        const SpriteId variantId = character_ == SpriteTestCharacterId::Tatebo
+                            ? sprites.Load(variantName, MM2H_GRAPHICS(Tatebo), MM2H_GRAPHPROPS(Tatebo), &created)
+                            : sprites.Load(variantName, MM2H_GRAPHICS(MetallArmy), MM2H_GRAPHPROPS(MetallArmy), &created);
 
                         if (created)
                         {
@@ -473,12 +591,14 @@ namespace mm2hack::apps::scenes
 
         void SpriteTestPhase::restartClip_() noexcept
         {
+            if (enemyPreview_) enemyPreview_->Restart(spriteId_, previewingPatternIndex_);
             frameIndex_ = 0;
             frameElapsed_ = 0;
         }
 
         void SpriteTestPhase::tickClip_() noexcept
         {
+            if (enemyPreview_) return enemyPreview_->Tick();
             const auto* pattern = currentPattern_();
             if (pattern == nullptr || pattern->clip.frames.empty()) return;
 
@@ -513,6 +633,13 @@ namespace mm2hack::apps::scenes
 
         int SpriteTestPhase::idleTile_() const noexcept
         {
+            if (enemyPreview_)
+            {
+                const auto& def = enemyPreview_->definition;
+                const int idle = def.animation.FindStateIndex(def.animation.initial_state);
+                if (idle < 0) return 0;
+                return def.animation.states[idle].clip.frames.front().tile + def.abilities.facing_texture_offset_left;
+            }
             if (patterns_.empty() || patterns_.front().clip.frames.empty()) return 0;
             return patterns_.front().clip.frames.front().tile;
         }

@@ -157,19 +157,6 @@
   "entities": [
     {
       "type": "enemy",
-      "id": "tatebo_1",
-      "roomId": 0,
-      "position": {
-        "x": 224,
-        "y": 193
-      },
-      "properties": {
-        "kind": "tatebo",
-        "palette": "default"
-      }
-    },
-    {
-      "type": "enemy",
       "id": "metall_4",
       "roomId": 1,
       "position": {
@@ -202,6 +189,51 @@
       },
       "properties": {
         "kind": "metall"
+      }
+    },
+    {
+      "type": "enemy",
+      "id": "tatebo_1",
+      "roomId": 10,
+      "position": {
+        "x": 224,
+        "y": 193
+      },
+      "properties": {
+        "kind": "tatebo",
+        "palette": "custom",
+        "facing": "player",
+        "respawn": "always"
+      }
+    },
+    {
+      "type": "enemy",
+      "id": "tatebo_2",
+      "roomId": 11,
+      "position": {
+        "x": 176,
+        "y": 97
+      },
+      "properties": {
+        "kind": "tatebo",
+        "palette": "custom",
+        "facing": "player",
+        "respawn": "always"
+      }
+    },
+    {
+      "type": "enemy",
+      "id": "tatebo_3",
+      "roomId": 12,
+      "position": {
+        "x": 192,
+        "y": 193
+      },
+      "properties": {
+        "kind": "tatebo",
+        "palette": "custom",
+        "facing": "player",
+        "respawn": "always"
       }
     }
   ]

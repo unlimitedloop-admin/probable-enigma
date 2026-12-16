@@ -574,6 +574,7 @@ namespace mm2hack::apps::scenes
                     { L"BACK",    true, &InsideMenuPhase::GoBackToTop_,             1 },
                     { L"ROCKMAN", true, &InsideMenuPhase::EnterSpriteTestRockman_,  1 },
                     { L"METALL",  true, &InsideMenuPhase::EnterSpriteTestMetall_,   1 },
+                    { L"TATEBO",  true, &InsideMenuPhase::EnterSpriteTestTatebo_,   1 },
                 };
                 break;
 
@@ -679,6 +680,14 @@ namespace mm2hack::apps::scenes
             PhaseFadePlan next(5, 20, 0, 20, 0, FadeLayerMask::All);
             owner.QueuePhase(
                 std::make_unique<SpriteTestPhase>(owner, SpriteTestCharacterId::Metall), next);
+        }
+
+        void InsideMenuPhase::EnterSpriteTestTatebo_() noexcept
+        {
+            owner.Resource()->GetAudioManager().PlaySe(L"plink_ring");
+            PhaseFadePlan next(5, 20, 0, 20, 0, FadeLayerMask::All);
+            owner.QueuePhase(
+                std::make_unique<SpriteTestPhase>(owner, SpriteTestCharacterId::Tatebo), next);
         }
 
         // Extra display handlers for each inside menu page.
