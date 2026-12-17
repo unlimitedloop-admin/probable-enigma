@@ -567,6 +567,8 @@ namespace mm2hack::apps::scenes
 
         if (!load_enemy(EnemyKind::Met, L"MetallArmy", MM2H_GRAPHICS(MetallArmy),
                 MM2H_GRAPHPROPS(MetallArmy), L"assets/data/enemies/METALL.json") ||
+            !load_enemy(EnemyKind::FlyBoy, L"FlyBoy", MM2H_GRAPHICS(FlyBoy),
+                MM2H_GRAPHPROPS(FlyBoy), L"assets/data/enemies/FLYBOY.json") ||
             !load_enemy(EnemyKind::Tatebo, L"Tatebo", MM2H_GRAPHICS(Tatebo),
                 MM2H_GRAPHPROPS(Tatebo), L"assets/data/enemies/TATEBO.json")) return false;
 

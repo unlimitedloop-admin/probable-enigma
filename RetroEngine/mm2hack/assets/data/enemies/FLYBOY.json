@@ -1,0 +1,107 @@
+{
+    "id": "flyboy",
+    "enemy_type": "minion",
+    "name": "FLYBOY",
+    "abilities": {
+        "hp": "0x05",
+        "contact_power": "0x04",
+        "move_speed_px_per_sec": 0,
+        "sprite_half_size": {
+            "x": 16,
+            "y": 24
+        },
+        "hitbox_half_size": {
+            "x": 10,
+            "y": 18
+        },
+        "hitbox_offset_y": 2,
+        "facing_texture_offset_left": -4
+    },
+    "initial_state": "fall",
+    "states": [
+        {
+            "id": "fall",
+            "loop": false,
+            "frames": [
+                {
+                    "tile": 4,
+                    "wait": "hold"
+                }
+            ],
+            "transitions": [
+                {
+                    "when": "grounded",
+                    "to": "land"
+                }
+            ]
+        },
+        {
+            "id": "land",
+            "loop": true,
+            "frames": [
+                {
+                    "tile": 4,
+                    "wait": 5
+                },
+                {
+                    "tile": 5,
+                    "wait": 5
+                },
+                {
+                    "tile": 6,
+                    "wait": 5
+                }
+            ],
+            "transitions": [
+                {
+                    "when": "timer",
+                    "frames": 45,
+                    "to": "float"
+                }
+            ]
+        },
+        {
+            "id": "float",
+            "loop": true,
+            "frames": [
+                {
+                    "tile": 7,
+                    "wait": 5
+                },
+                {
+                    "tile": 6,
+                    "wait": 5
+                }
+            ],
+            "transitions": [
+                {
+                    "when": "timer",
+                    "frames": 70,
+                    "to": "dive"
+                }
+            ]
+        },
+        {
+            "id": "dive",
+            "loop": false,
+            "frames": [
+                {
+                    "tile": 4,
+                    "wait": "hold"
+                }
+            ],
+            "transitions": [
+                {
+                    "when": "grounded",
+                    "to": "land"
+                }
+            ]
+        }
+    ],
+    "palette_presets": [
+        {
+            "id": "default",
+            "mappings": []
+        }
+    ]
+}

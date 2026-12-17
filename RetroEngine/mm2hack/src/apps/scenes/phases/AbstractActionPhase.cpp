@@ -1086,6 +1086,10 @@ namespace mm2hack::apps::scenes::phases
                     ++_enemy_attack_pattern_counter;
                 }
 
+                if (enemy.ConsumeLandingSound())
+                {
+                    audio.PlaySe(L"enemy_landing");
+                }
                 const auto spawns = enemy.ConsumePendingProjectileSpawns();
                 if (spawns.empty())
                 {

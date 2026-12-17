@@ -162,6 +162,8 @@ namespace mm2hack::apps::world::entity::enemy
         // track_player_facing re-aims at the player on its own every Update().
         void SetFacing(int facing) noexcept { _facing = facing < 0 ? -1 : 1; }
 
+        bool ConsumeLandingSound() noexcept { return std::exchange(_landing_sound, false); }
+
         // Wired externally after construction/restoration (mirrors PlayerEntity::
         // SetTerrainProbe()) -- not part of saved state. Without it, Update()
         // simply skips gravity for the frame (see SimpleGravityBody::Tick()).
@@ -236,6 +238,9 @@ namespace mm2hack::apps::world::entity::enemy
         }
 
     private:
+        void updateFlyBoy_();
+        bool _landing_sound{ false };
+
         // This kind's abilities, or EnemyAbilities' defaults without a definition.
         [[nodiscard]] const animation::EnemyAbilities& abilities_() const noexcept;
 

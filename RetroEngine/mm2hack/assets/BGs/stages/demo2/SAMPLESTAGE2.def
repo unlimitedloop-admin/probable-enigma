@@ -157,38 +157,26 @@
   "entities": [
     {
       "type": "enemy",
-      "id": "metall_4",
+      "id": "flyboy_1",
       "roomId": 1,
       "position": {
-        "x": 88,
-        "y": 193
+        "x": 80,
+        "y": 2
       },
       "properties": {
-        "kind": "metall"
+        "kind": "flyboy"
       }
     },
     {
       "type": "enemy",
-      "id": "metall_1",
+      "id": "flyboy_2",
       "roomId": 2,
       "position": {
-        "x": 56,
-        "y": 193
+        "x": 48,
+        "y": 2
       },
       "properties": {
-        "kind": "metall"
-      }
-    },
-    {
-      "type": "enemy",
-      "id": "metall_3",
-      "roomId": 2,
-      "position": {
-        "x": 200,
-        "y": 49
-      },
-      "properties": {
-        "kind": "metall"
+        "kind": "flyboy"
       }
     },
     {

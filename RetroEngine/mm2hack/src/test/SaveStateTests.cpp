@@ -307,7 +307,7 @@ namespace mm2hack::test
             bool _ready = false;
         };
 
-        class EmptyTerrain final : public ITerrainProbe
+        class EmptyTerrain : public ITerrainProbe
         {
         public:
             void SetCurrentPage(std::size_t page_index) noexcept override { _page_index = page_index; }
@@ -772,6 +772,76 @@ namespace mm2hack::test
             runner.Check(!invalid_frame.IsAlive(), L"reject missing animation frame");
             EnemyEntity missing_definition(source.CaptureState(), 1, nullptr, 2);
             runner.Check(!missing_definition.IsAlive(), L"reject missing enemy definition");
+        }
+
+        void TestFlyBoy(TestRunner& runner)
+        {
+            using namespace apps::world::entity::enemy;
+            class Floor final : public EmptyTerrain
+            {
+            public:
+                bool ceiling = false;
+                bool wall = false;
+                using EmptyTerrain::AttributeAt;
+                TileAttribute AttributeAt(double x, double y) const override
+                {
+                    if (wall && x >= 96) return TileAttribute::Solid;
+                    return (y >= 192 || (ceiling && y >= 112 && y < 128)) ? TileAttribute::Solid : TileAttribute::None;
+                }
+            } floorProbe;
+            animation::EnemyDefinition def;
+            const bool loaded = animation::EnemyDefinitionLoader::LoadFromFile(
+                L"assets/data/enemies/FLYBOY.json", def);
+            runner.Check(loaded, L"load FlyBoy");
+            if (!loaded) return;
+            // Exercise the measured timing independently of gameplay tuning.
+            for (auto& state : def.animation.states)
+            {
+                if (state.transitions.empty()) continue;
+                if (state.id == "land") state.transitions.front().param_frames = 45;
+                if (state.id == "float") state.transitions.front().param_frames = 70;
+            }
+            EnemyEntity fly(EnemyKind::FlyBoy, {68, -19}, 1, 0, &def, 2);
+            fly.SetTerrainProbe(&floorProbe);
+            fly.SetPlayerPosition({98, 160});
+            const auto tick = [&] { fly.Update(nullptr, 1.0 / 60.0); };
+            tick();
+            runner.Check(fly.pos.y == -19 + 163.0 / 256, L"FlyBoy initial drop");
+            for (int i = 0; i < 60 && fly.vel.y != 0; ++i) tick();
+            runner.Check(fly.pos.y == 169 && fly.ConsumeLandingSound() && !fly.ConsumeLandingSound(),
+                L"FlyBoy lands once");
+            for (int i = 0; i < 44 + 70; ++i) tick();
+            runner.Check(fly.pos.y == 169 - 70 * 229.0 / 256 && !fly.ConsumeLandingSound(),
+                L"FlyBoy rises after waiting");
+            tick();
+            fly.SetPlayerPosition({32, 160});
+            for (int i = 1; i < 32; ++i) tick();
+            runner.Check(fly.pos.x == 98 && fly.vel.x == 30.0 / 32, L"FlyBoy locks launch target");
+            for (int i = 0; i < 20 && fly.vel.y != 0; ++i) tick();
+            runner.Check(fly.pos.y == 169 && fly.vel.x == 0 && fly.ConsumeLandingSound(),
+                L"FlyBoy lands again");
+
+            floorProbe.ceiling = true;
+            for (int i = 0; i < 44 + 70; ++i) tick();
+            runner.Check(fly.pos.y == 144 && fly.vel.y == 0 && !fly.ConsumeLandingSound(),
+                L"FlyBoy holds at ceiling without landing");
+            tick();
+            runner.Check(fly.pos.y == 144 && fly.vel.y > 0 && fly.vel.x < 0,
+                L"FlyBoy starts dive under ceiling without penetrating");
+            for (int i = 0; i < 30 && fly.vel.y != 0; ++i) tick();
+            runner.Check(fly.pos.y == 169 && fly.ConsumeLandingSound(),
+                L"FlyBoy lands after ceiling contact");
+
+            floorProbe.ceiling = false;
+            floorProbe.wall = true;
+            fly.pos.x = 85;
+            fly.SetPlayerPosition({213, 160});
+            for (int i = 0; i < 45 + 70; ++i) tick();
+            runner.Check(fly.pos.x == 86 && fly.vel.y < 0 && !fly.ConsumeLandingSound(),
+                L"FlyBoy resolves a wall before probing the ceiling on dive entry");
+            for (int i = 0; i < 50 && fly.vel.y != 0; ++i) tick();
+            runner.Check(fly.pos.x == 86 && fly.pos.y == 169 && fly.ConsumeLandingSound(),
+                L"FlyBoy lands beside a wall");
         }
 
         void TestEnemyShotSequence(TestRunner& runner)
@@ -2301,6 +2371,7 @@ namespace mm2hack::test
             TestSeTransportState(runner);
             TestSaveFileEnvelope(runner);
             TestEnemyRestoreBoundaries(runner);
+            TestFlyBoy(runner);
             TestEnemyShotSequence(runner);
             TestProjectileAppearanceRestoration(runner);
             TestRestoredChargeInputReconciliation(runner);

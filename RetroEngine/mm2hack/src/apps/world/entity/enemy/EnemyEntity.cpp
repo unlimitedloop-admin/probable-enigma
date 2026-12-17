@@ -1,6 +1,8 @@
 #include "pch.h"
 
 #include "EnemyEntity.h"
+#include "apps/systems/physics/ITerrainProbe.h"
+#include "config/SystemConfig.h"
 
 #include <algorithm>
 #include <cmath>
@@ -277,12 +279,95 @@ namespace mm2hack::apps::world::entity::enemy
         return Layer::Actors;
     }
 
+    void EnemyEntity::updateFlyBoy_()
+    {
+        // See docs/MM2_Flyboy_Algorithm.md. Velocities are pixels per tick.
+        const auto& states = _definition->animation.states;
+        const auto& before = states.at(_animator.StateIndex()).id;
+        if (before == "fall" && _animator.StateElapsed() == 0)
+        {
+            vel.y = 163.0 / 256.0;
+        }
+
+        constexpr double tile = config::SystemConfig::kTileSize;
+        // Match the 1px floor overlap used by other enemies. The rotor has
+        // transparent padding above it, so use the hitbox top for ceilings.
+        const double feet = _half.y - 1.0;
+        const double head = _hitbox_half.y - _hitbox_offset_y;
+        const auto solid = [&](double x, double y) {
+            return _terrain && systems::physics::Has(
+                _terrain->AttributeAt(x, y), systems::physics::TileAttribute::Solid);
+        };
+        const auto touches = [&](double y) {
+            return solid(pos.x - 8, y) || solid(pos.x + 8, y);
+        };
+        const double bottom = std::floor(pos.y + feet);
+        const bool landed = vel.y > 0 && touches(bottom);
+        if (landed) pos.y = std::floor(bottom / tile) * tile - feet;
+
+        _animator.Tick({ .grounded = landed });
+        const auto& after = states.at(_animator.StateIndex()).id;
+        if (after == "land")
+        {
+            vel = {};
+            if (landed) _landing_sound = true;
+            return;
+        }
+        if (after == "float")
+        {
+            vel = { 0.0, -229.0 / 256.0 };
+        }
+        if (after == "dive" && before != after)
+        {
+            const double dx = _has_player_pos ? std::floor(_player_pos.x) - std::floor(pos.x) : 0.0;
+            _facing = dx > 0 ? 1 : -1;
+            vel = { dx / 32.0, -886.0 / 256.0 };
+        }
+        // Resolve the leading edge before the vertical probes can sample
+        // a wall as a floor or ceiling, including on the first dive tick.
+        if (vel.x != 0.0)
+        {
+            const double nextX = pos.x + vel.x;
+            const double side = std::floor(nextX) + _facing * 9;
+            pos.x = solid(side, pos.y)
+                ? std::floor(side / tile) * tile + (_facing > 0 ? -10.0 : tile + 9.0)
+                : nextX;
+        }
+        const double nextY = pos.y + vel.y;
+        const double top = std::floor(nextY - head);
+        if (vel.y < 0 && touches(top))
+        {
+            // Hover until the timer expires. A dive resumes under gravity.
+            pos.y = (std::floor(top / tile) + 1) * tile + head;
+            vel.y = 0.0;
+        }
+        else if (vel.y > 0 && touches(std::floor(nextY + feet)))
+        {
+            // Clamp the drawing position before the next tick handles landing.
+            pos.y = std::floor((nextY + feet) / tile) * tile - feet;
+        }
+        else
+        {
+            pos.y = nextY;
+        }
+        if (after != "float")
+        {
+            vel.y += 65.0 / 256.0;
+        }
+    }
+
     void EnemyEntity::Update(const ViewState* view, double dt)
     {
         (void)view;
 
         if (!IsAlive())
         {
+            return;
+        }
+
+        if (_kind == EnemyKind::FlyBoy && _definition)
+        {
+            updateFlyBoy_();
             return;
         }
 

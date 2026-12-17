@@ -1,0 +1,9 @@
+{
+    "Loader": {
+        "tileWidth": 32,
+        "tileHeight": 48,
+        "tilesX": 4,
+        "tilesY": 2,
+        "paletteVariants": 4
+    }
+}

@@ -224,9 +224,14 @@ namespace mm2hack::apps::scenes::phases
         }
 
         // Placement points are feet-center; the entity's pos is its sprite's center.
+        // FlyBoy uses the placement as a trigger. Keep one pixel of its
+        // collider inside the view so offscreen removal cannot cancel entry.
+        const auto& abilities = slot.definition->abilities;
         const Vec2 center{
             slot.anchor_world.x,
-            slot.anchor_world.y - slot.definition->abilities.sprite_half_size.y };
+            slot.kind == world::entity::enemy::EnemyKind::FlyBoy
+                ? ctx.scroll->GetView().viewWorldY + 1.0 - abilities.hitbox_half_size.y - abilities.hitbox_offset_y
+                : slot.anchor_world.y - slot.definition->abilities.sprite_half_size.y };
 
         auto& enemy = ctx.entity_mgr->Spawn<EnemyEntity>(
             slot.kind, center, sprite_id, slot.palette_index, slot.definition,
