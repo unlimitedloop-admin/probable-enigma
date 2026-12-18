@@ -28,6 +28,9 @@ namespace mm2hack::apps::systems::combat
         // returns false on every other hit, including ones after it already died.
         virtual bool ApplyAttack(const physics::IAttackInfo& attack) noexcept = 0;
 
+        // Only enemies opt in. Destructible scenery always consumes the shot.
+        [[nodiscard]] virtual bool CanPierce(const physics::IAttackInfo&) const noexcept { return false; }
+
         [[nodiscard]] virtual int CurrentHP() const noexcept = 0;
         [[nodiscard]] virtual int MaxHP() const noexcept = 0;
         [[nodiscard]] virtual bool IsDead() const noexcept = 0;

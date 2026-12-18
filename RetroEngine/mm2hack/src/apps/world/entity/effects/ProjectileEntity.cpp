@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "apps/systems/combat/IDamageable.h"
 
 #include "ProjectileEntity.h"
 #include "apps/scenes/IStageAssetProvider.h"
@@ -341,9 +342,13 @@ namespace mm2hack::apps::world::entity::effects
             return;
         }
 
-        // Any collidable partner reaching here has already passed the CollisionMatrix
-        // filter (Enemy/Trap for the ProjectilePlayer layer), so a single shot is
-        // consumed on any qualifying hit -- matches the original Rock Buster behavior.
+        if (_collision_layer == CollisionLayer::ProjectilePlayer &&
+            _weapon == systems::physics::WeaponId::Buster &&
+            (_visual == common::ProjectileVisual::ChargeLevel1 || _visual == common::ProjectileVisual::ChargeLevel2))
+        {
+            const auto* target = dynamic_cast<const systems::combat::IDamageable*>(&other);
+            if (target && target->CanPierce(*this)) return;
+        }
         Kill();
     }
 

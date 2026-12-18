@@ -65,7 +65,7 @@ namespace mm2hack::apps::world::entity::effects
         using TileAttribute = systems::physics::TileAttribute;
 
     public:
-        static constexpr std::uint16_t kStateVersion{ 6 };   // 6: per-projectile gravity
+        static constexpr std::uint16_t kStateVersion{ 7 };   // 7: Level 1 power stores the whole part of 1.1
 
         ProjectileEntity(const common::SpawnProjectileCommand& cmd, const scenes::IStageAssetProvider& assets);
         ProjectileEntity(
@@ -116,6 +116,12 @@ namespace mm2hack::apps::world::entity::effects
 
         // IAttackInfo
         [[nodiscard]] int AttackPower() const noexcept override { return _power; }
+        [[nodiscard]] int AttackPowerTenths() const noexcept override
+        {
+            const bool partial = _collision_layer == CollisionLayer::ProjectilePlayer &&
+                _weapon == systems::physics::WeaponId::Buster && _visual == common::ProjectileVisual::ChargeLevel1;
+            return _power * 10 + (partial ? 1 : 0);
+        }
         // A charged Rock Buster shot is still the Buster -- charge level only
         // changes AttackPower(), not the weapon (see SpawnProjectileCommand::weapon).
         [[nodiscard]] systems::physics::WeaponId Weapon() const noexcept override { return _weapon; }

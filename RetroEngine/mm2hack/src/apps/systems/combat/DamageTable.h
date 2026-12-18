@@ -54,19 +54,21 @@ namespace mm2hack::apps::systems::combat
             return _percent[Index(weapon)];
         }
 
-        // Resolves how much HP an attack of the given power/weapon actually
-        // removes: percent-scaled, but never zero unless the weapon is
-        // explicitly immune (a 1-power hit at 50% still deals 1, not 0).
+        // Units of 1/1000 HP: 11 tenths at 100 percent gives 1100.
+        [[nodiscard]] constexpr int DamageMilliHP(WeaponId weapon, int power_tenths) const noexcept
+        {
+            return std::max(0, power_tenths) * PercentFor(weapon);
+        }
+
         [[nodiscard]] constexpr int ComputeDamage(WeaponId weapon, int attack_power) const noexcept
         {
-            const int percent = PercentFor(weapon);
-            if (percent <= kImmunePercent || attack_power <= 0)
-            {
-                return 0;
-            }
+            return WholeDamage(DamageMilliHP(weapon, attack_power * 10));
+        }
 
-            const int scaled = (attack_power * percent) / kNormalPercent;
-            return std::max(scaled, 1);
+        // Non-immune hits always deal at least one HP.
+        [[nodiscard]] static constexpr int WholeDamage(int milli_hp) noexcept
+        {
+            return milli_hp > 0 ? std::max(1, milli_hp / 1000) : 0;
         }
 
         // A table where every weapon deals full, unscaled damage -- the

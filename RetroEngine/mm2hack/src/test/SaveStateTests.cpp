@@ -1,6 +1,9 @@
 #include "pch.h"
 
 #include "SaveStateTests.h"
+#include "apps/systems/physics/CollisionSystem.h"
+#include "apps/world/entity/avatar/states/AttackActionState.h"
+#include "apps/world/entity/hazards/BreakableBlockEntity.h"
 
 #include <algorithm>
 #include <array>
@@ -774,6 +777,89 @@ namespace mm2hack::test
             runner.Check(!missing_definition.IsAlive(), L"reject missing enemy definition");
         }
 
+        void TestBusterPiercing(TestRunner& runner)
+        {
+            using namespace apps::world::entity;
+            using namespace enemy;
+            using common::ProjectileVisual;
+            using apps::systems::physics::ICollider;
+            apps::systems::physics::CollisionSystem collisions;
+            TestAssets assets;
+            const avatar::states::AttackTuning tuning{};
+            animation::EnemyDefinition def;
+            if (!animation::EnemyDefinitionLoader::LoadFromJson(R"({
+                "id":"target","name":"target","enemy_type":"minion","initial_state":"idle",
+                "abilities":{"move_speed_px_per_sec":0,"contact_power":1},
+                "states":[{"id":"idle","frames":[{"tile":0,"wait":"hold"}]}]})", def))
+            {
+                runner.Check(false, L"load piercing target");
+                return;
+            }
+            const auto target = [&](int hp) {
+                def.abilities.hp = hp;
+                return EnemyEntity(EnemyKind::Met, {}, 1, 0, &def);
+            };
+            const auto shot = [&](ProjectileVisual visual) {
+                common::SpawnProjectileCommand cmd;
+                cmd.appearance = common::ProjectileAppearance::PlayerBuster;
+                cmd.visual = visual;
+                cmd.power = visual == ProjectileVisual::Normal ? tuning.normalPower :
+                    visual == ProjectileVisual::ChargeLevel1 ? tuning.chargeLevel1Power : tuning.chargeLevel2Power;
+                return effects::ProjectileEntity(cmd, assets);
+            };
+            apps::systems::combat::DamageTable resistance;
+            const auto buster = apps::systems::physics::WeaponId::Buster;
+            resistance.SetPercent(buster, 90);
+            const auto partialPower = shot(ProjectileVisual::ChargeLevel1).AttackPowerTenths();
+            const int resisted = resistance.DamageMilliHP(buster, partialPower);
+            runner.Check(resisted == 990 && resistance.WholeDamage(resisted) == 1,
+                L"resistance preserves fractional power before minimum HP damage");
+            for (bool reverse : { false, true })
+            {
+                const auto hit = [&](ICollider& bullet, ICollider& victim) {
+                    ICollider* pair[]{ &bullet, &victim };
+                    if (reverse) std::swap(pair[0], pair[1]);
+                    collisions.ResolveEntities(pair);
+                };
+                auto enemy = target(2);
+                auto partial = shot(ProjectileVisual::ChargeLevel1);
+                hit(partial, enemy);
+                runner.Check(!partial.IsAlive() && enemy.CurrentHP() == 1, L"partial charge removes one HP");
+                auto next = shot(ProjectileVisual::ChargeLevel1);
+                hit(next, enemy);
+                runner.Check(next.IsAlive() && enemy.IsDead(), L"partial charge pierces at one remaining HP");
+                auto normal = shot(ProjectileVisual::Normal);
+                auto weak = target(1);
+                hit(normal, weak);
+                runner.Check(!normal.IsAlive() && weak.IsDead(), L"normal shot stops on kill");
+
+                auto full = shot(ProjectileVisual::ChargeLevel2);
+                auto first = target(1);
+                auto second = target(2);
+                auto third = target(3);
+                ICollider* chain[]{ &first, &full, &second, &third };
+                collisions.ResolveEntities(chain);
+                runner.Check(first.IsDead() && second.IsDead() && third.IsDead() && !full.IsAlive(),
+                    L"full charge retains power and stops at equal HP");
+
+                auto immune = target(0);
+                auto stopped = shot(ProjectileVisual::ChargeLevel2);
+                hit(stopped, immune);
+                runner.Check(!stopped.IsAlive() && !immune.IsDead(), L"immune enemy stops charge");
+                hazards::BreakableBlockEntity block({}, 1, 0, 1, {8, 8});
+                auto breaker = shot(ProjectileVisual::ChargeLevel2);
+                hit(breaker, block);
+                runner.Check(block.IsDead() && !breaker.IsAlive(), L"broken block consumes charge");
+                def.animation.states.front().deflects_attacks = true;
+                auto shield = target(1);
+                auto bounced = shot(ProjectileVisual::ChargeLevel2);
+                hit(bounced, shield);
+                runner.Check(bounced.IsAlive() && !bounced.IsCollidable() && shield.CurrentHP() == 1,
+                    L"shield deflects charge before penetration");
+                def.animation.states.front().deflects_attacks = false;
+            }
+        }
+
         void TestFlyBoy(TestRunner& runner)
         {
             using namespace apps::world::entity::enemy;
@@ -931,6 +1017,7 @@ namespace mm2hack::test
                 cmd.appearance = appearance;
                 cmd.gravity = appearance == ProjectileAppearance::EnemyShell ? 450.0 : 0.0;
                 cmd.visual = visual;
+                if (visual == ProjectileVisual::ChargeLevel1) cmd.power = 2;
                 cmd.baseTexture = appearance == ProjectileAppearance::PlayerBuster ? 32 : 0;
                 cmd.collisionLayer = appearance == ProjectileAppearance::PlayerBuster
                     ? CollisionLayer::ProjectilePlayer : CollisionLayer::ProjectileEnemy;
@@ -962,6 +1049,15 @@ namespace mm2hack::test
                 unknown.payload[34] = 0xff;
                 runner.Check(!EntityStateFactory::ValidateRecord(unknown) && !factory.Create(unknown),
                     L"unknown serialized appearance rejected");
+                if (visual == ProjectileVisual::ChargeLevel1)
+                {
+                    auto old = record;
+                    old.component_version = 6;
+                    auto migrated = factory.Create(old);
+                    auto* shot = dynamic_cast<effects::ProjectileEntity*>(migrated.get());
+                    runner.Check(shot && shot->AttackPowerTenths() == 11,
+                        L"restore pre-piercing Level 1 shots at 1.1 power");
+                }
                 auto restored = factory.Create(record);
                 auto* projectile = dynamic_cast<effects::ProjectileEntity*>(restored.get());
                 runner.Check(projectile && projectile->SpriteId() == reloaded.ProjectileSprite(appearance) &&
@@ -2371,6 +2467,7 @@ namespace mm2hack::test
             TestSeTransportState(runner);
             TestSaveFileEnvelope(runner);
             TestEnemyRestoreBoundaries(runner);
+            TestBusterPiercing(runner);
             TestFlyBoy(runner);
             TestEnemyShotSequence(runner);
             TestProjectileAppearanceRestoration(runner);

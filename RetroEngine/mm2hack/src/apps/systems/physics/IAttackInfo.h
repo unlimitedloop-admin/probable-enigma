@@ -25,6 +25,9 @@ namespace mm2hack::apps::systems::physics
         // per-weapon resistance is applied -- see combat::DamageTable).
         [[nodiscard]] virtual int AttackPower() const noexcept = 0;
 
+        // Keep fractional charge power until after resistance and overkill checks.
+        [[nodiscard]] virtual int AttackPowerTenths() const noexcept { return AttackPower() * 10; }
+
         // Which weapon this attack originated from, for resistance lookups.
         [[nodiscard]] virtual WeaponId Weapon() const noexcept = 0;
     };

@@ -98,7 +98,7 @@ namespace mm2hack::apps::world::entity::avatar::states
         // Attack power and hit judgement box per charge level (placeholders; tune to taste).
         // The charged shot intentionally carries more power and a wider hit box than the normal shot.
         int normalPower{ 0x01 };
-        int chargeLevel1Power{ 0x02 };
+        int chargeLevel1Power{ 0x01 }; // Whole HP; Level 1 adds one tenth for resistance and piercing.
         int chargeLevel2Power{ 0x03 };
         foundation::math::Vec2 normalHitHalfSize{ 2.0, 2.0 };
         foundation::math::Vec2 chargeLevel1HitHalfSize{ 5.0, 5.0 };

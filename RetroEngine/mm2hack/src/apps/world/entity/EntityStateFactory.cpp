@@ -50,16 +50,25 @@ namespace mm2hack::apps::world::entity
         bool ParseProjectile(const EntityStateRecord& record, effects::ProjectileEntityState& state)
         {
             const bool legacy = record.component_version == 5; // Straight shots without gravity.
-            if (!legacy && record.component_version != effects::ProjectileEntity::kStateVersion)
+            if (!legacy && record.component_version != 6 && record.component_version != effects::ProjectileEntity::kStateVersion)
             {
                 return false;
             }
-            return ParseState(record, state,
+            const bool loaded = ParseState(record, state,
                 [legacy](effects::ProjectileEntityState& value, core::save::StateReader& reader)
                 {
                     return value.Load(reader, !legacy) &&
                         (!legacy || value.appearance != common::ProjectileAppearance::EnemyShell);
                 });
+            // Versions 5 and 6 stored the old Level 1 damage as 2 whole HP.
+            if (loaded && record.component_version < 7 &&
+                state.collision_layer == systems::physics::CollisionLayer::ProjectilePlayer &&
+                state.weapon == systems::physics::WeaponId::Buster &&
+                state.visual == common::ProjectileVisual::ChargeLevel1 && state.power == 2)
+            {
+                state.power = 1;
+            }
+            return loaded;
         }
 
         bool ParsePlayer(const EntityStateRecord& record, avatar::PlayerEntityState& state)

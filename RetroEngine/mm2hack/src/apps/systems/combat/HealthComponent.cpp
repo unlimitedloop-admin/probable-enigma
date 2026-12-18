@@ -45,7 +45,7 @@ namespace mm2hack::apps::systems::combat
             return false;
         }
 
-        const int damage = _table.ComputeDamage(attack.Weapon(), attack.AttackPower());
+        const int damage = DamageTable::WholeDamage(_table.DamageMilliHP(attack.Weapon(), attack.AttackPowerTenths()));
         if (damage <= 0)
         {
             return false;

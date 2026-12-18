@@ -218,6 +218,12 @@ namespace mm2hack::apps::world::entity::enemy
 
         // IDamageable
         bool ApplyAttack(const systems::physics::IAttackInfo& attack) noexcept override;
+        [[nodiscard]] bool CanPierce(const systems::physics::IAttackInfo& attack) const noexcept override
+        {
+            const int damage = _health.Resistances().DamageMilliHP(attack.Weapon(), attack.AttackPowerTenths());
+            return damage > CurrentHP() * 1000;
+        }
+
         [[nodiscard]] int CurrentHP() const noexcept override { return _health.CurrentHP(); }
         [[nodiscard]] int MaxHP() const noexcept override { return _health.MaxHP(); }
         [[nodiscard]] bool IsDead() const noexcept override { return _health.IsDead(); }

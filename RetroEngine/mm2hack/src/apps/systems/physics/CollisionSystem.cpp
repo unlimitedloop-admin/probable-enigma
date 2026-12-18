@@ -35,7 +35,14 @@ namespace mm2hack::apps::systems::physics
     {
         if (!a.Bounds().intersects(b.Bounds())) return;
 
-        // reaction (each entity decides what to do)
+        // Player shots decide whether to continue using the enemy's pre-hit HP.
+        // Both callbacks must run even when the shot is consumed.
+        if (a.Layer() == CollisionLayer::Enemy && b.Layer() == CollisionLayer::ProjectilePlayer)
+        {
+            b.OnEntityCollision(a.OwnerEntity());
+            a.OnEntityCollision(b.OwnerEntity());
+            return;
+        }
         a.OnEntityCollision(b.OwnerEntity());
         b.OnEntityCollision(a.OwnerEntity());
     }
