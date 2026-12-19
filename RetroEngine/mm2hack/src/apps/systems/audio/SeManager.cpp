@@ -148,13 +148,14 @@ namespace mm2hack::apps::systems::audio
             _logicalVolumes[static_cast<std::size_t>(chIndex)] =
                 overrideVolume >= 0 ? std::clamp(overrideVolume, 0, MAX_VOLUME) : baseVol;
             _pausedVoices[static_cast<std::size_t>(chIndex)] = false;
+            _looping[chIndex] = se.loopStartSample >= 0;
             applyVoiceVolume_(se.voices[i]);
             if (_framePaused)
                 _framePositions[chIndex] = 0;
             else
             {
                 _seChannels.SetPositionMilliseconds(chIndex, 0);
-                _seChannels.Play(chIndex, se.loopStartSample >= 0);
+                _seChannels.Play(chIndex, _looping[chIndex]);
             }
 
             _channelToSeName[chIndex] = name;
@@ -168,6 +169,7 @@ namespace mm2hack::apps::systems::audio
         _voiceArbiter.Clear();
         _logicalVolumes.fill(0);
         _pausedVoices.fill(false);
+        _looping.fill(false);
         _framePositions.fill(0);
     }
 
@@ -185,6 +187,21 @@ namespace mm2hack::apps::systems::audio
         other.StopAll();
         other._seChannels.Clear();
         _seData.swap(other._seData);
+    }
+
+    void SeManager::FinishLoops()
+    {
+        for (const auto& [index, name] : _channelToSeName)
+        {
+            if (!_looping[index]) continue;
+            _looping[index] = false;
+            if (_framePaused || _pausedVoices[index]) continue;
+
+            // DxLib chooses the loop mode at playback start. Switch at the
+            // current sample without releasing the voice or resetting its volume.
+            _seChannels.Pause(index);
+            _seChannels.Resume(index, false);
+        }
     }
 
     void SeManager::Pause()
@@ -256,7 +273,7 @@ namespace mm2hack::apps::systems::audio
             if (_pausedVoices[index] && owner && owner->name == name)
             {
                 if (!_framePaused)
-                    _seChannels.Resume(channel_index, _seData.at(name).loopStartSample >= 0);
+                    _seChannels.Resume(channel_index, _looping[index]);
                 _pausedVoices[index] = false;
             }
         }
@@ -286,7 +303,7 @@ namespace mm2hack::apps::systems::audio
             const auto& data = _seData.at(name);
             _seChannels.PreparePausedSamples(channel,
                 static_cast<std::int64_t>(_framePositions[channel]), data.sampleRate);
-            _seChannels.Resume(channel, data.loopStartSample >= 0);
+            _seChannels.Resume(channel, _looping[channel]);
         }
     }
 
@@ -316,7 +333,7 @@ namespace mm2hack::apps::systems::audio
                 sample.pcm += pcm[static_cast<std::size_t>(position)] * volume / MAX_VOLUME;
                 sample.voiceMask |= 1u << index;
                 position += advance;
-                if (position >= end && data.loopStartSample >= 0)
+                if (position >= end && _looping[index])
                 {
                     const double loopStart = static_cast<double>(data.loopStartSample);
                     position = loopStart + std::fmod(position - end, end - loopStart);
@@ -385,7 +402,8 @@ namespace mm2hack::apps::systems::audio
             const auto data_it = _seData.find(name);
             if (data_it == _seData.end()) return false;
             const SeData& data = data_it->second;
-            if (data.restorePolicy != SeRestorePolicy::Continuous) continue;
+            // A loop finishing its last pass is transient, like any one-shot.
+            if (!_looping[voice_index] || data.restorePolicy != SeRestorePolicy::Continuous) continue;
 
             ContinuousSeTransportState instance{};
             instance.name = name;
@@ -525,7 +543,7 @@ namespace mm2hack::apps::systems::audio
             {
                 if (position >= pcm.size())
                 {
-                    if (data.loopStartSample < 0) break;
+                    if (!_looping[index]) break;
                     const auto start = static_cast<std::size_t>(data.loopStartSample);
                     position = start + (position - pcm.size()) % (pcm.size() - start);
                 }

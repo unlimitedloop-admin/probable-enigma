@@ -1,8 +1,8 @@
 #include "pch.h"
 
 #include "DemoStage2.h"
-#include <filesystem>
 
+#include <filesystem>
 #include <istream>
 #include <ostream>
 #include <span>
@@ -343,8 +343,10 @@ namespace mm2hack::apps::scenes
         _nextScene = SceneID::None;
         _nextParams = {};
         _fader.RestoreInteractive(*_resource);
-        return audio.RestoreSeState(state.se, phase->IsScrollLocked()) &&
-            audio.RestoreBgmState(state.bgm);
+        if (!audio.RestoreSeState(state.se, false)) return false;
+        // Older saves can contain a paused charge loop during a page scroll.
+        if (phase->IsScrollLocked()) audio.FinishSeLoops();
+        return audio.RestoreBgmState(state.bgm);
     }
 
     void DemoStage2::onEnter_(const Parameters& params)

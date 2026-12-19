@@ -435,6 +435,11 @@ namespace mm2hack::apps::systems::audio
         traceEvent_("pause");
     }
 
+    void AudioManager::FinishSeLoops()
+    {
+        _seManager.FinishLoops();
+    }
+
     void AudioManager::PauseSe()
     {
         _seManager.Pause();

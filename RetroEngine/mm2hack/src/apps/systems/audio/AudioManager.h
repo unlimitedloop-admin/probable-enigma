@@ -79,9 +79,8 @@ namespace mm2hack::apps::systems::audio
         void Resume();
         int PlayPausedFrame(double deltaSeconds);
         bool UpdateFrameOutput();
-        // Pause SE playback only (BGM keeps playing) -- e.g. across a page-scroll
-        // transition, so a continuous SE (the charge loop) doesn't keep advancing
-        // while gameplay itself is frozen.
+        void FinishSeLoops();
+        // Pause SE playback only during a layer fade.
         void PauseSe();
         // Resume SE playback only (counterpart to PauseSe()).
         void ResumeSe();

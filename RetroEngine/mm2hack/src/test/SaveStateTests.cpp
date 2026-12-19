@@ -208,10 +208,12 @@ namespace mm2hack::test
                 _position_milliseconds = 0;
                 return _loaded;
             }
+            bool looping{};
+            int resumeCount{};
             bool SetLoopStartSample(std::int64_t) override { return _loaded; }
             void Play(bool loop) override
             {
-                (void)loop;
+                looping = loop;
                 if (!_loaded) return;
                 _position_milliseconds = 0;
                 _playing = true;
@@ -238,8 +240,9 @@ namespace mm2hack::test
             }
             void Resume(bool loop) override
             {
-                (void)loop;
                 if (!_paused) return;
+                looping = loop;
+                ++resumeCount;
                 _playing = true;
                 _paused = false;
             }
@@ -1928,6 +1931,57 @@ namespace mm2hack::test
                 L"reject the PCM end position without changing active playback");
         }
 
+        void TestPageScrollSe(TestRunner& runner)
+        {
+            FakeSoundChannel* latest = nullptr;
+            SeManager se([&] {
+                auto channel = std::make_unique<FakeSoundChannel>();
+                latest = channel.get();
+                return channel;
+            });
+            const auto voice = ApuVoice::Pulse2;
+            runner.Check(se.LoadSe(L"loop", {255}, {voice}, {}, {{10, 20, 30}}, 48000,
+                SeRestorePolicy::Continuous, 1) &&
+                se.LoadSe(L"shot", {255}, {ApuVoice::Pulse1}, {}, {{11, 22}}, 48000),
+                L"load page scroll SE");
+            se.PlaySe(L"shot");
+            auto* shot = latest;
+            se.PlaySe(L"loop");
+            auto* loop = latest;
+            if (!shot || !loop || shot == loop)
+            {
+                runner.Check(false, L"page scroll SE coexist");
+                return;
+            }
+            loop->SetPositionMilliseconds(1);
+            se.FinishLoops();
+            se.FinishLoops();
+            runner.Check(shot->IsPlaying() && shot->resumeCount == 0 &&
+                loop->IsPlaying() && !loop->looping && loop->resumeCount == 1 &&
+                loop->GetPositionMilliseconds() == 1 && se.IsVoiceOwnedBySe(voice),
+                L"page scroll leaves one-shots untouched and preserves loop position");
+            SeTransportState state{};
+            runner.Check(se.CaptureState(state) && state.continuous_instances.empty(),
+                L"outgoing SE cannot restart from a save");
+            se.Pause();
+            se.Resume();
+            runner.Check(!loop->looping, L"pausing does not revive an outgoing loop");
+            loop->Stop();
+            se.Update();
+            runner.Check(!se.IsVoiceOwnedBySe(voice), L"finished SE releases its BGM voice");
+            se.StopAll();
+            se.PlaySe(L"loop");
+            runner.Check(latest->looping, L"a new charge loops normally");
+            se.BeginFramePause();
+            std::array<SeManager::FrameSample, 4> samples{};
+            se.MixPausedFrame(samples, 48000);
+            se.FinishLoops();
+            samples = {};
+            se.MixPausedFrame(samples, 48000);
+            runner.Check(samples[0].pcm == 30 && samples[1].voiceMask == 0 &&
+                !se.IsVoiceOwnedBySe(voice), L"last loop ends exactly at the wrap point");
+        }
+
         void TestPausedSeFrame(TestRunner& runner)
         {
             SeManager se([] { return std::make_unique<FakeSoundChannel>(); });
@@ -2863,6 +2917,7 @@ namespace mm2hack::test
             TestAudioConfiguration(runner);
             TestBgmTransportState(runner);
             TestSePcmLoadFailure(runner);
+            TestPageScrollSe(runner);
             TestPausedSeFrame(runner);
             TestSeVoiceMute(runner);
             TestSePcmRestoreBounds(runner);

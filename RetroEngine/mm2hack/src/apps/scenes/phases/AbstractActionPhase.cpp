@@ -407,8 +407,7 @@ namespace mm2hack::apps::scenes::phases
         _charge_sound_playing = false;
         _charge_phase = world::entity::avatar::ChargePhase::Idle;
         // Sync to the just-restored scroll state (RestoreScrollState() already ran)
-        // so the next tick doesn't see a spurious lock edge and re-clear effects /
-        // re-pause SE that were never touched this session.
+        // so the next tick doesn't see a spurious lock edge and re-clear effects.
         _scroll_was_locked = _ctx->scroll->IsScrollLocked();
         return true;
     }
@@ -1184,7 +1183,9 @@ namespace mm2hack::apps::scenes::phases
             return;
         }
 
-        if (!_charge_sound_playing)
+        // Start once per hold, including after loading a silent charged state.
+        if (!_charge_sound_playing && _charge_phase != ChargePhase::Level1 &&
+            _charge_phase != ChargePhase::Level2)
         {
             audio.PlaySe(kChargeSeName);
             _charge_sound_playing = true;
@@ -1272,14 +1273,10 @@ namespace mm2hack::apps::scenes::phases
             // BreakableBlock) alone.
             clearTransientEntities_();
 
-            // Freeze SE (not BGM) so a continuous one -- the charge loop, notably --
-            // doesn't keep advancing while gameplay (and the player's actual charge
-            // frames) are frozen for the duration of the scroll.
-            audio.PauseSe();
-        }
-        else
-        {
-            audio.ResumeSe();
+            // Let existing sounds finish during the scroll. Held charge
+            // remains active, but its sound now belongs to the outgoing page.
+            audio.FinishSeLoops();
+            _charge_sound_playing = false;
         }
     }
 }

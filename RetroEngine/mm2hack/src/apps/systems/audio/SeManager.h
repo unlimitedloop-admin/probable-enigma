@@ -59,6 +59,8 @@ namespace mm2hack::apps::systems::audio
         // Release playback resources and registered SE definitions.
         void Release();
         void SwapBank(SeManager& other);
+        // Convert active loops to one-shots at their current sample.
+        void FinishLoops();
         // Pause all SE
         void Pause();
         // Resume all SE
@@ -120,6 +122,7 @@ namespace mm2hack::apps::systems::audio
         std::unordered_map<int, std::wstring> _channelToSeName;     // Channel index -> SE name mapping
         std::array<int, kApuVoiceCount> _logicalVolumes{};          // Per-voice volume before SE master volume
         std::array<bool, kApuVoiceCount> _mutedVoices{};
+        std::array<bool, kApuVoiceCount> _looping{}; // Per playback, independent of the bank definition
         std::array<bool, kApuVoiceCount> _pausedVoices{};           // Per-voice logical pause state
         std::array<double, kApuVoiceCount> _framePositions{};
         bool _framePaused = false;
