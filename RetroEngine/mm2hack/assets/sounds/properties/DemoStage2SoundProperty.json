@@ -39,7 +39,8 @@
             "channels": [
                 { "voice": "pulse2", "volume": 255, "priority": 2 }
             ],
-            "restore_policy": "continuous"
+            "restore_policy": "continuous",
+            "page_scroll_policy": "stop"
         },
         "charge_shot_bang": {
             "source": "famistudio_txt",

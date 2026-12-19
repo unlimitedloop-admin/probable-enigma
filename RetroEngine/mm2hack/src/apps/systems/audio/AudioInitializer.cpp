@@ -123,7 +123,8 @@ namespace mm2hack::apps::systems::audio
                 std::move(pcm),
                 nes::sampleRate,
                 config.restorePolicy,
-                loopStartSample))
+                loopStartSample,
+                config.pageScrollPolicy))
             {
                 return false;
             }

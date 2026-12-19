@@ -435,9 +435,9 @@ namespace mm2hack::apps::systems::audio
         traceEvent_("pause");
     }
 
-    void AudioManager::FinishSeLoops()
+    void AudioManager::ApplySePageScrollPolicy()
     {
-        _seManager.FinishLoops();
+        _seManager.ApplyPageScrollPolicy();
     }
 
     void AudioManager::PauseSe()

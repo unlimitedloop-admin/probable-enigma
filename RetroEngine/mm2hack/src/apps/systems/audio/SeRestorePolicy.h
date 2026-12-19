@@ -3,7 +3,7 @@
 //  Project: mm2hack
 //  SeRestorePolicy.h
 //
-//  Save-state restoration policy for sound effects.
+//  Playback policies for sound effects.
 //
 //==============================================================================
 #pragma once
@@ -12,6 +12,12 @@
 
 namespace mm2hack::apps::systems::audio
 {
+    enum class SePageScrollPolicy : std::uint8_t
+    {
+        Finish, // Play through the current pass without wrapping.
+        Stop
+    };
+
     /// Controls whether an active SE is discarded or reconstructed on load.
     enum class SeRestorePolicy : std::uint8_t
     {

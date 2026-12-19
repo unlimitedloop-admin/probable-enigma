@@ -79,7 +79,7 @@ namespace mm2hack::apps::systems::audio
         void Resume();
         int PlayPausedFrame(double deltaSeconds);
         bool UpdateFrameOutput();
-        void FinishSeLoops();
+        void ApplySePageScrollPolicy();
         // Pause SE playback only during a layer fade.
         void PauseSe();
         // Resume SE playback only (counterpart to PauseSe()).

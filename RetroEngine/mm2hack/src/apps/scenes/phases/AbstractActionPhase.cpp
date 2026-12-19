@@ -1004,6 +1004,8 @@ namespace mm2hack::apps::scenes::phases
 
         _ctx->scroll->SetTargetPos(player ? player->pos : Vec2::Zero());
         const auto fx = _ctx->scroll->Update(step.FreeDelta(delta));
+        // A request above can start scrolling on this very tick.
+        if (!lock && _ctx->scroll->IsScrollLocked()) handleScrollLockTransition_(true);
 
         // Apply carry movement while scrolling
         if (player && fx.fixedActive)
@@ -1273,9 +1275,8 @@ namespace mm2hack::apps::scenes::phases
             // BreakableBlock) alone.
             clearTransientEntities_();
 
-            // Let existing sounds finish during the scroll. Held charge
-            // remains active, but its sound now belongs to the outgoing page.
-            audio.FinishSeLoops();
+            // The outgoing page's SE policy does not change the held charge.
+            audio.ApplySePageScrollPolicy();
             _charge_sound_playing = false;
         }
     }

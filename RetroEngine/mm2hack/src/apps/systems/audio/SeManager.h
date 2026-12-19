@@ -48,7 +48,8 @@ namespace mm2hack::apps::systems::audio
             std::vector<std::vector<std::int16_t>> pcm,
             int sampleRate,
             SeRestorePolicy restorePolicy = SeRestorePolicy::Transient,
-            std::int64_t loopStartSample = -1
+            std::int64_t loopStartSample = -1,
+            SePageScrollPolicy pageScrollPolicy = SePageScrollPolicy::Finish
         );
         // Play SE (search for an available channel, if none found, stop the oldest one and use it)
         void PlaySe(const std::wstring& name, int volume = -1);
@@ -59,8 +60,8 @@ namespace mm2hack::apps::systems::audio
         // Release playback resources and registered SE definitions.
         void Release();
         void SwapBank(SeManager& other);
-        // Convert active loops to one-shots at their current sample.
-        void FinishLoops();
+        // Stop selected effects and let the others finish their current pass.
+        void ApplyPageScrollPolicy();
         // Pause all SE
         void Pause();
         // Resume all SE
@@ -104,6 +105,7 @@ namespace mm2hack::apps::systems::audio
             std::vector<std::vector<std::int16_t>> pcm;
             int sampleRate = 0;
             std::int64_t loopStartSample = -1;
+            SePageScrollPolicy pageScrollPolicy = SePageScrollPolicy::Finish;
         };
 
         void applyVoiceVolume_(ApuVoice voice);

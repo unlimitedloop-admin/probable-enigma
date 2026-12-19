@@ -178,6 +178,13 @@ namespace mm2hack::apps::systems::audio
                 if (!bandLimit->is_boolean()) return false;
                 result.bandLimitPulse = bandLimit->get<bool>();
             }
+            const auto policy = source.find("page_scroll_policy");
+            if (policy != source.end())
+            {
+                if (*policy == "stop") result.pageScrollPolicy = SePageScrollPolicy::Stop;
+                else if (*policy == "finish") result.pageScrollPolicy = SePageScrollPolicy::Finish;
+                else return false;
+            }
             return has_unique_voices(result.channels) &&
                 try_read_restore_policy(source, result.restorePolicy);
         }

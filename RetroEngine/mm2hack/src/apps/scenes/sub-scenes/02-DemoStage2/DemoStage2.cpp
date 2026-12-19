@@ -345,7 +345,7 @@ namespace mm2hack::apps::scenes
         _fader.RestoreInteractive(*_resource);
         if (!audio.RestoreSeState(state.se, false)) return false;
         // Older saves can contain a paused charge loop during a page scroll.
-        if (phase->IsScrollLocked()) audio.FinishSeLoops();
+        if (phase->IsScrollLocked()) audio.ApplySePageScrollPolicy();
         return audio.RestoreBgmState(state.bgm);
     }
 

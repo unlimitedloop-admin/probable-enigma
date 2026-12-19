@@ -47,6 +47,7 @@ namespace mm2hack::apps::systems::audio
         FamiStudioSource famiStudio;
         bool preservePulsePhase = false;
         bool bandLimitPulse = false;
+        SePageScrollPolicy pageScrollPolicy = SePageScrollPolicy::Finish;
     };
 
     // Audio configuration loader that reads BGM and SE configurations from a JSON file

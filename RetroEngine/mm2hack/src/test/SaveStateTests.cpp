@@ -112,6 +112,7 @@ namespace mm2hack::test
         using apps::systems::audio::SePlaybackStatus;
         using apps::systems::audio::SePriority;
         using apps::systems::audio::SeRestorePolicy;
+        using apps::systems::audio::SePageScrollPolicy;
         using apps::systems::audio::SeTransportState;
         using apps::systems::physics::AvatarDirection;
         using apps::systems::physics::ILadderService;
@@ -1559,6 +1560,24 @@ namespace mm2hack::test
                 held_state.charge.phase ==
                     apps::world::entity::avatar::ChargePhase::Level1,
                 L"continue restored charge without resetting on held B edge");
+
+            // Page scroll skips player updates, including the B release edge.
+            (void)held_player.TakeFrameOutput();
+            held_input.SetKey(JPBTN::B, false, true);
+            held_input = EmptyInput{};
+            runner.Check(!held_input.IsPressed(JPBTN::B) && !held_input.JustReleased(JPBTN::B),
+                L"page scroll has already consumed the release edge");
+            held_player.Update(nullptr, 1.0 / 60.0);
+            const auto after_scroll = held_player.TakeFrameOutput();
+            const auto cleared = held_player.CaptureState();
+            runner.Check(!cleared.attack.charging && cleared.attack.charge_frames == 0 &&
+                cleared.charge.phase == apps::world::entity::avatar::ChargePhase::Idle &&
+                after_scroll.projectile && after_scroll.projectile->visual ==
+                    apps::world::entity::common::ProjectileVisual::ChargeLevel1,
+                L"release held charge on first update after page scroll");
+            held_player.Update(nullptr, 1.0 / 60.0);
+            runner.Check(!held_player.TakeFrameOutput().projectile,
+                L"missed release fires only once");
         }
 
         bool IsVoiceOwner(
@@ -1708,7 +1727,8 @@ namespace mm2hack::test
                             "file": "loop.txt",
                             "song": "Loop",
                             "channels": [{ "voice": "triangle" }],
-                            "restore_policy": "continuous"
+                            "restore_policy": "continuous",
+                            "page_scroll_policy": "stop"
                         }
                     }
                 }
@@ -1724,6 +1744,8 @@ namespace mm2hack::test
                 se->second.channels[0].priority == SePriority::Low &&
                 se->second.channels[1].priority == SePriority::High &&
                 se->second.restorePolicy == SeRestorePolicy::Transient &&
+                se->second.pageScrollPolicy == SePageScrollPolicy::Finish &&
+                loader.GetSeConfigs().at(L"continuous").pageScrollPolicy == SePageScrollPolicy::Stop &&
                 loader.GetSeConfigs().at(L"continuous").restorePolicy ==
                     SeRestorePolicy::Continuous,
                 L"parse valid explicit APU voice configuration");
@@ -1769,6 +1791,9 @@ namespace mm2hack::test
                 rejects_without_mutation(
                     R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"pulse1"}],"restore_policy":"forever"}}})json"),
                 L"reject unknown SE restore policy without mutating configuration");
+            runner.Check(rejects_without_mutation(
+                R"json({"se":{"bad":{"source":"famistudio_txt","file":"x.txt","song":"Test","channels":[{"voice":"pulse1"}],"page_scroll_policy":"pause"}}})json"),
+                L"reject unknown page scroll policy without mutating configuration");
             runner.Check(
                 rejects_without_mutation(
                     R"json({"se":{"bad":{"file":"x.wav","voice":"pulse1","restore_policy":"continuous"}}})json"),
@@ -1954,8 +1979,8 @@ namespace mm2hack::test
                 return;
             }
             loop->SetPositionMilliseconds(1);
-            se.FinishLoops();
-            se.FinishLoops();
+            se.ApplyPageScrollPolicy();
+            se.ApplyPageScrollPolicy();
             runner.Check(shot->IsPlaying() && shot->resumeCount == 0 &&
                 loop->IsPlaying() && !loop->looping && loop->resumeCount == 1 &&
                 loop->GetPositionMilliseconds() == 1 && se.IsVoiceOwnedBySe(voice),
@@ -1969,13 +1994,23 @@ namespace mm2hack::test
             loop->Stop();
             se.Update();
             runner.Check(!se.IsVoiceOwnedBySe(voice), L"finished SE releases its BGM voice");
+            runner.Check(se.LoadSe(L"charge", {255}, {voice}, {}, {{10, 20, 30}}, 48000,
+                SeRestorePolicy::Continuous, 1, SePageScrollPolicy::Stop), L"load immediate stop charge");
+            se.PlaySe(L"charge");
+            runner.Check(latest->IsPlaying() && latest->looping, L"charge is playing before page scroll");
+            const int resumesBeforeScroll = shot->resumeCount;
+            se.ApplyPageScrollPolicy();
+            runner.Check(!latest->IsPlaying() && !se.IsVoiceOwnedBySe(voice) &&
+                shot->IsPlaying() && shot->resumeCount == resumesBeforeScroll &&
+                se.CaptureState(state) && state.continuous_instances.empty(),
+                L"page scroll stops charge immediately while the other SE continues");
             se.StopAll();
             se.PlaySe(L"loop");
             runner.Check(latest->looping, L"a new charge loops normally");
             se.BeginFramePause();
             std::array<SeManager::FrameSample, 4> samples{};
             se.MixPausedFrame(samples, 48000);
-            se.FinishLoops();
+            se.ApplyPageScrollPolicy();
             samples = {};
             se.MixPausedFrame(samples, 48000);
             runner.Check(samples[0].pcm == 30 && samples[1].voiceMask == 0 &&

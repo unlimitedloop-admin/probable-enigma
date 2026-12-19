@@ -90,17 +90,13 @@ namespace mm2hack::apps::world::entity::avatar::states
         using namespace abilities;
         ActionUpdateResult result{};
 
-        const bool release_restored_charge =
-            _reconcile_restored_charge_input && !in->IsPressed(JPBTN::B);
-        _reconcile_restored_charge_input = false;
-
+        // Page scroll can skip the release edge while player updates are frozen.
+        // The current button state also covers the first tick after a restore.
         if (_charging && in->IsPressed(JPBTN::B))
         {
             ++_charge_frames;
         }
-
-        if (_charging &&
-            (release_restored_charge || in->JustReleased(JPBTN::B)))
+        else if (_charging)
         {
             requestChargedShot_(tuning);
             _charging = false;
@@ -212,7 +208,6 @@ namespace mm2hack::apps::world::entity::avatar::states
         _pose_time_sec = state.pose_time_seconds;
         _fire_requested = state.fire_requested;
         _charging = state.charging;
-        _reconcile_restored_charge_input = state.charging;
         _can_spawn = false;
         _charge_frames = state.charge_frames;
         _requested_visual = state.requested_visual;
@@ -223,7 +218,6 @@ namespace mm2hack::apps::world::entity::avatar::states
     {
         _fire_requested = false;
         _charging = false;
-        _reconcile_restored_charge_input = false;
         _charge_frames = 0;
         finishAttackPose_();
     }

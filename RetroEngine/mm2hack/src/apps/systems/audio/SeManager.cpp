@@ -52,7 +52,8 @@ namespace mm2hack::apps::systems::audio
         std::vector<std::vector<std::int16_t>> pcm,
         int sampleRate,
         SeRestorePolicy restorePolicy,
-        std::int64_t loopStartSample
+        std::int64_t loopStartSample,
+        SePageScrollPolicy pageScrollPolicy
         )
     {
         const auto channelCount = pcm.size();
@@ -95,7 +96,8 @@ namespace mm2hack::apps::systems::audio
             restorePolicy,
             std::move(pcm),
             sampleRate,
-            loopStartSample
+            loopStartSample,
+            pageScrollPolicy
         };
         return true;
     }
@@ -189,10 +191,16 @@ namespace mm2hack::apps::systems::audio
         _seData.swap(other._seData);
     }
 
-    void SeManager::FinishLoops()
+    void SeManager::ApplyPageScrollPolicy()
     {
+        std::vector<std::wstring> stop;
         for (const auto& [index, name] : _channelToSeName)
         {
+            if (_seData.at(name).pageScrollPolicy == SePageScrollPolicy::Stop)
+            {
+                if (std::ranges::find(stop, name) == stop.end()) stop.push_back(name);
+                continue;
+            }
             if (!_looping[index]) continue;
             _looping[index] = false;
             if (_framePaused || _pausedVoices[index]) continue;
@@ -202,6 +210,8 @@ namespace mm2hack::apps::systems::audio
             _seChannels.Pause(index);
             _seChannels.Resume(index, false);
         }
+        // StopSe removes every stem of the effect from _channelToSeName.
+        for (const auto& name : stop) StopSe(name);
     }
 
     void SeManager::Pause()
