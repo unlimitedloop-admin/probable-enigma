@@ -33,6 +33,8 @@ namespace mm2hack::apps::world::stage
         int16_t PageIndexOf(uint8_t roomNo) const { return _s.getPageIndex(roomNo); }
         uint8_t RoomNoAtPage(int16_t pageIndex) const { return static_cast<uint8_t>(_s.getcurrentRoomNo(pageIndex)); }
 
+        int PageZ(std::size_t page) const noexcept { return _s.getZ(page); }
+
         // Neighbors for given pageIndex
         std::optional<uint8_t> NeighborLeft(int16_t pageIndex)  const { return optRoom_(_s.getLeftRoom(pageIndex)); }
         std::optional<uint8_t> NeighborRight(int16_t pageIndex) const { return optRoom_(_s.getRightRoom(pageIndex)); }

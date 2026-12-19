@@ -1,0 +1,7 @@
+{
+    "layer_transition": {
+        "fade_out_frames": 24,
+        "blackout_frames": 16,
+        "fade_in_frames": 24
+    }
+}

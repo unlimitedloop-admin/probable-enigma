@@ -20,6 +20,8 @@
 #include "apps/resources/bg/IMapPageSource.h"
 #include "ScrollTypes.h"
 
+namespace mm2hack::apps::systems::physics { class PageGridIndex; }
+
 namespace mm2hack::apps::systems::scrolling::atomic
 {
     using foundation::math::Vec2;
@@ -30,8 +32,9 @@ namespace mm2hack::apps::systems::scrolling::atomic
         using IMapPageSource = apps::resources::bg::IMapPageSource;
 
     public:
-        explicit ScraperScrollRuleProvider(std::shared_ptr<IMapPageSource> pageSrc)
-            : _pageSrc(std::move(pageSrc))
+        explicit ScraperScrollRuleProvider(std::shared_ptr<IMapPageSource> pageSrc,
+            const physics::PageGridIndex* layout = nullptr)
+            : _pageSrc(std::move(pageSrc)), _layout(layout)
         {
         }
 
@@ -71,6 +74,8 @@ namespace mm2hack::apps::systems::scrolling::atomic
         std::shared_ptr<IMapPageSource> _pageSrc;   // IMapPageSource instance
 
         // page_index -> (gridX, gridY)
+        const physics::PageGridIndex* _layout{}; // Owned by StageRuntimeContext
+        ScrollKind effectiveKind_(std::size_t page, int next, ScrollKind kind, int dx, int dy) const noexcept;
         mutable bool _gridBuilt{ false };
         mutable std::unordered_map<std::size_t, std::pair<int, int>> _grid;
     };

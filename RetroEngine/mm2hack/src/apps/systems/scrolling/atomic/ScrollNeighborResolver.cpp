@@ -45,6 +45,21 @@ namespace mm2hack::apps::systems::scrolling::atomic
         return static_cast<int>(next_page_index);
     }
 
+    int ScrollNeighborResolver::ResolveFreeOffset(std::size_t from, int dx, int dy) const
+    {
+        if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return -1;
+        if (!dx && !dy) return static_cast<int>(from);
+        if (!dy) return ResolveNextIndexX(from, dx);
+        if (!dx) return ResolveNextIndexY(from, dy);
+
+        const int x = ResolveNextIndexX(from, dx);
+        const int y = ResolveNextIndexY(from, dy);
+        const int xy = x < 0 ? -1 : ResolveNextIndexY(x, dy);
+        const int yx = y < 0 ? -1 : ResolveNextIndexX(y, dx);
+        if (xy >= 0 && yx >= 0 && xy != yx) return -1;
+        return xy >= 0 ? xy : yx;
+    }
+
     std::optional<std::size_t> ScrollNeighborResolver::ResolveFixedNeighbor(const PageScroll::Dir dir, const std::size_t from) const
     {
         int16_t next_page_index = -1;

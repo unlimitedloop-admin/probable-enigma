@@ -141,7 +141,6 @@ namespace mm2hack::apps::world::entity::avatar
 
     void PlayerEntity::Update(const systems::view::ViewState* view, double dt)
     {
-        (void)view;
         if (!IsAlive()) return;
 
         PlayerContext cx = makeContext_();
@@ -155,6 +154,14 @@ namespace mm2hack::apps::world::entity::avatar
         updateActions_(cx, tuning, environment.skipPhysics, dt);
         applyContext_(cx, environment.skipPhysics);
         resolvePostMovement_(cx);
+
+        // The camera stays put above the roof. Keep the return path inside
+        // its horizontal span so the player cannot fall beside the viewport.
+        if (view && pos.y < view->viewWorldY)
+        {
+            pos.x = std::clamp(pos.x, view->viewWorldX + _hitbox_half.x,
+                view->viewWorldX + view->viewW - _hitbox_half.x);
+        }
     }
 
     PlayerContext PlayerEntity::makeContext_()
@@ -468,6 +475,56 @@ namespace mm2hack::apps::world::entity::avatar
 
         attackTexture = texture_add;
         composeFinalTexture_();
+    }
+
+    void PlayerEntity::EnterLayer(Vec2 destination, ScrollDir direction)
+    {
+        pos = destination;
+        vel = {};
+        _iceMomentum = 0;
+        _jump_buffered = _dash_buffered = false;
+        _pending_scroll_req.reset();
+        _frame_output = {};
+        _damage_effect = {};
+        if (direction == ScrollDir::Left) facingLR = AvatarDirection::Left;
+        if (direction == ScrollDir::Right) facingLR = AvatarDirection::Right;
+
+        auto cx = makeContext_();
+        refreshProbes_(cx);
+        (void)_environment_controller.Update(_terrain_probe, _probes.environment.centerPoint);
+        onGround = direction != ScrollDir::Down && _terrain_probe &&
+            _terrain_probe->IsGroundLike(facingLR, _probes, 1.0);
+        _state_machine.ForceTransition(onGround ? AvatarStatus::Standing : AvatarStatus::Hovering,
+            cx, _input, _environment_controller.CurrentTuning());
+        baseTexture = static_cast<int>(onGround ? STile::StandingA : STile::Airpause);
+        attackTexture = 0;
+        _rock_buster = {};
+        composeFinalTexture_();
+    }
+
+    void PlayerEntity::TickLayerDrop()
+    {
+        // Advance only gravity and terrain contact; no input or charge ticks during FI.
+        if (onGround || !_terrain_probe) return;
+        auto cx = makeContext_();
+        refreshProbes_(cx);
+        (void)_environment_controller.Update(_terrain_probe, _probes.environment.centerPoint);
+        const auto& tuning = _environment_controller.CurrentTuning();
+        vel.y = std::min(vel.y + tuning.gravity, tuning.terminalVelocity);
+        const auto hit = _terrain_probe->SweepVertical(_probes, vel);
+        if (hit.hit && hit.kind == systems::physics::VHitKind::Floor)
+        {
+            pos.y += hit.maxDistanceY;
+            vel.y = 0;
+            onGround = true;
+            _state_machine.ForceTransition(AvatarStatus::Standing, cx, _input, tuning);
+            baseTexture = static_cast<int>(STile::StandingA);
+            composeFinalTexture_();
+        }
+        else
+        {
+            pos.y += vel.y;
+        }
     }
 
     void PlayerEntity::BeginIntroDrop()

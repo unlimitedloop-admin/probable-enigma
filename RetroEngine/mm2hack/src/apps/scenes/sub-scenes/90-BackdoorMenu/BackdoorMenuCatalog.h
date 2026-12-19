@@ -55,10 +55,11 @@ namespace mm2hack::apps::scenes
             InsideMenuItemDesc{ L"BACK",                  true,  Action::Back, 1, std::nullopt },
         };
 
-        inline constexpr std::array<InsideMenuItemDesc, 3> kInsideMenu_Stages
+        inline constexpr std::array<InsideMenuItemDesc, 4> kInsideMenu_Stages
         {
             InsideMenuItemDesc{ L"DEMO STAGE 1", true, Action::Enter, 1, 0 },
-            InsideMenuItemDesc{ L"DEMO STAGE 2(ABSTRACT PHASE)", true, Action::Enter, 2, 1 },
+            InsideMenuItemDesc{ L"DEMO STAGE 2(ABSTRACT PHASE)", true, Action::Enter, 1, 1 },
+            InsideMenuItemDesc{ L"8WAY SCROLLING TEST", true, Action::Enter, 2, 2 },
             InsideMenuItemDesc{ L"BACK",         true, Action::Back,  1, std::nullopt },
         };
 
@@ -85,6 +86,7 @@ namespace mm2hack::apps::scenes
             {
             case 0: return SceneID::DemoStage1;
             case 1: return SceneID::DemoStage2;
+            case 2: return SceneID::ScrollTest8Way;
             default: return SceneID::None;
             }
         }

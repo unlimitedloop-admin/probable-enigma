@@ -1,5 +1,8 @@
 #include "pch.h"
 
+#include <fstream>
+#include <nlohmann/json.hpp>
+
 #include "AbstractActionPhase.h"
 
 #include <algorithm>
@@ -220,6 +223,29 @@ namespace mm2hack::apps::scenes::phases
     {
     }
 
+    bool LayerFadeTiming::Load(const std::string& path)
+    {
+        std::ifstream stream(path);
+        if (!stream) return false;
+        const auto root = nlohmann::json::parse(stream, nullptr, false);
+        if (!root.contains("layer_transition")) return false;
+        const auto& timing = root.at("layer_transition");
+        const auto read = [&](const char* key, int minimum, int& frames) {
+            const auto value = timing.find(key);
+            if (value == timing.end() || !value->is_number_integer() || *value < minimum || *value > 3600)
+                return false;
+            frames = value->get<int>();
+            return true;
+        };
+        LayerFadeTiming parsed;
+        if (!read("fade_out_frames", 1, parsed.fade_out_frames) ||
+            !read("blackout_frames", 0, parsed.blackout_frames) ||
+            !read("fade_in_frames", 1, parsed.fade_in_frames))
+            return false;
+        *this = parsed;
+        return true;
+    }
+
     AbstractActionPhase::~AbstractActionPhase()
     {
         if (_ctx && _script && _entered)
@@ -233,7 +259,7 @@ namespace mm2hack::apps::scenes::phases
         // The miss sequence is a short, non-interactive window between the
         // player vanishing and the stage restarting -- nothing worth resuming
         // into, so it is simply not capturable (see ActionPhaseState::Miss).
-        return _state != ActionPhaseState::Miss &&
+        return !_layer_transition && _state != ActionPhaseState::Miss &&
             _ctx != nullptr && _ctx->scroll != nullptr &&
             _ctx->entity_mgr != nullptr && _ctx->asset_provider != nullptr &&
             _ctx->entity_mgr->CanCaptureState();
@@ -319,7 +345,13 @@ namespace mm2hack::apps::scenes::phases
         {
             player->SetInput(_ctx->input);
         }
-        if (const auto page = _ctx->page_grid->ResolvePageIndexFromWorldPos(player->pos); page)
+        // A save above an open roof still belongs to the visible layer.
+        const auto& view = _ctx->scroll->GetView();
+        const auto cameraPage = static_cast<int>(_ctx->scroll->PageIndex());
+        const auto page = systems::scrolling::atomic::PlayerScrollStep::Inside(view, player->pos)
+            ? _ctx->page_grid->ResolvePageIndexFromWorldPos(player->pos, cameraPage)
+            : std::optional<int>{ cameraPage };
+        if (page && _ctx->page_grid->PageZ(*page))
         {
             _ctx->terrain_probe->SetCurrentPage(*page);
         }
@@ -342,6 +374,13 @@ namespace mm2hack::apps::scenes::phases
             return false;
         }
 
+        if (_layer_transition)
+        {
+            auto& resources = runtime::GameContext::GetInstance().GetResourceManager();
+            resources.CancelFades();
+            resources.GetAudioManager().ResumeSe();
+            _layer_transition.reset();
+        }
         _state = state.phase;
         _intro.step = state.intro_step;
         _intro.timer = state.intro_timer;
@@ -480,6 +519,11 @@ namespace mm2hack::apps::scenes::phases
             return PhaseResult::None();
         }
 
+        if (_layer_transition)
+        {
+            updateLayerTransition_();
+            if (_layer_transition) return PhaseResult::None();
+        }
         updateActive_();
         updateHealthMeter_();
 
@@ -769,6 +813,91 @@ namespace mm2hack::apps::scenes::phases
 
     }
 
+    void AbstractActionPhase::clearTransientEntities_()
+    {
+        static constexpr std::array kEffectTypes{
+            world::entity::EntityTypeId::Enemy,
+            world::entity::EntityTypeId::Projectile,
+            world::entity::EntityTypeId::ChargeEffect,
+            world::entity::EntityTypeId::SlidingDustEffect,
+            world::entity::EntityTypeId::SplashEffect,
+            world::entity::EntityTypeId::SmallExplosionEffect,
+        };
+        _ctx->entity_mgr->KillAllOfTypes(kEffectTypes);
+    }
+
+    bool AbstractActionPhase::beginLayerTransition_(world::entity::avatar::PlayerEntity& player, Vec2 delta,
+        systems::scrolling::atomic::PlayerScrollStep step)
+    {
+        auto& scroll = *_ctx->scroll;
+        // A freely scrolling camera can still be anchored on the previous
+        // page. Resolve the player's source before the exit step crosses it.
+        const auto& grid = *_ctx->page_grid;
+        const auto page = grid.ResolvePageIndexFromWorldPos(player.pos - delta, static_cast<int>(scroll.PageIndex()));
+        if (!page) return false;
+        const auto local = grid.ToLocalPosOnPage(*page, player.pos);
+        if (!local) return false;
+        const auto b = scroll.CurrentPageBoundsWorld().fromBounds;
+        const auto exit = LayerTransition::Detect(*scroll.Rules(), grid, *page,
+            *local, delta, b.rightX - b.leftX, b.bottomY - b.topY);
+        if (!exit || !step.Allows(exit->direction)) return false;
+        const auto safe = exit->FindArrival(*_ctx->map_provider,
+            config::SystemConfig::kScreenWidth, config::SystemConfig::kScreenHeight, player.TerrainOffsets());
+        if (!safe) return false;
+        _layer_transition = exit;
+        _layer_transition->arrival = *safe;
+
+        auto& resources = runtime::GameContext::GetInstance().GetResourceManager();
+        const int frames = _ctx->layer_fade.fade_out_frames;
+        resources.FadeOutBG(frames);
+        resources.FadeOutSprite(frames);
+        resources.FadeOutFont(frames);
+        resources.GetAudioManager().PauseSe();
+        return true;
+    }
+
+    void AbstractActionPhase::updateLayerTransition_()
+    {
+        auto& resources = runtime::GameContext::GetInstance().GetResourceManager();
+        auto& transition = *_layer_transition;
+        const auto& timing = _ctx->layer_fade;
+        auto& scroll = *_ctx->scroll;
+        auto* player = _ctx->entity_mgr->FindFirst<world::entity::avatar::PlayerEntity>();
+        const int frame = ++transition.elapsed;
+        if (frame == timing.Duration())
+        {
+            resources.GetAudioManager().ResumeSe();
+            _layer_transition.reset();
+            return;
+        }
+        if (!player) return;
+        if (frame == timing.fade_out_frames)
+        {
+            clearTransientEntities_();
+            scroll.SetPageIndex(transition.destination);
+            const auto measure = scroll.CurrentPageBoundsWorld();
+            const auto& b = measure.fromBounds;
+            _ctx->terrain_probe->SetCurrentPage(transition.destination);
+            player->SetViewBounds(b);
+            player->SetPageOriginPx(measure.pageOriginPx);
+            player->SetScrollContext(scroll.Rules(), scroll.PageIndex());
+            player->SetFixedPageScrollAvailable(true);
+            player->EnterLayer(measure.pageOriginPx + transition.arrival, transition.direction);
+            _enemy_spawner.Tick(*_ctx, player->pos);
+        }
+        if (frame == timing.FadeInStart())
+        {
+            resources.FadeInBG(timing.fade_in_frames);
+            resources.FadeInSprite(timing.fade_in_frames);
+            resources.FadeInFont(timing.fade_in_frames);
+        }
+        if (frame >= timing.FadeInStart() && transition.direction == LayerTransition::Dir::Down)
+            player->TickLayerDrop();
+
+        scroll.SetTargetPos(player->pos);
+        _player_prev_pos = player->pos;
+    }
+
     void AbstractActionPhase::updateActive_()
     {
         using namespace world::entity;
@@ -780,6 +909,8 @@ namespace mm2hack::apps::scenes::phases
         }
 
         using namespace foundation::math;
+        using systems::scrolling::atomic::PlayerScrollStep;
+        PlayerScrollStep step{};
         Vec2 delta{ 0, 0 };
 
         const bool lock = _ctx->scroll->IsScrollLocked();
@@ -791,7 +922,10 @@ namespace mm2hack::apps::scenes::phases
         {
             const Vec2 prev_pos = player->pos;
 
-            if (const auto p = _ctx->page_grid->ResolvePageIndexFromWorldPos(player->pos); p)
+            const auto p = PlayerScrollStep::Inside(_ctx->scroll->GetView(), prev_pos)
+                ? _ctx->page_grid->ResolvePageIndexFromWorldPos(prev_pos, static_cast<int>(_ctx->scroll->PageIndex()))
+                : std::nullopt;
+            if (p)
             {
                 _ctx->terrain_probe->SetCurrentPage(*p);
 
@@ -846,6 +980,9 @@ namespace mm2hack::apps::scenes::phases
                 }
 
                 delta = player->pos - prev_pos;
+                step = PlayerScrollStep::Evaluate(_ctx->scroll->GetView(), prev_pos, player->pos, player->SpriteHalfHeight());
+                // Check the exit before ordinary scrolling and the pit-miss test.
+                if ((step.visible || step.exitsBottom) && beginLayerTransition_(*player, delta, step)) return;
             }
             else
             {
@@ -860,14 +997,14 @@ namespace mm2hack::apps::scenes::phases
         /* BG Updates */
         if (player != nullptr)
         {
-            if (const auto req = player->ConsumeScrollRequest(); req)
+            if (const auto req = player->ConsumeScrollRequest(); req && step.Allows(req->dir))
             {
                 _ctx->scroll->RequestFixedScroll(*req);
             }
         }
 
         _ctx->scroll->SetTargetPos(player ? player->pos : Vec2::Zero());
-        const auto fx = _ctx->scroll->Update(delta);
+        const auto fx = _ctx->scroll->Update(step.FreeDelta(delta));
 
         // Apply carry movement while scrolling
         if (player && fx.fixedActive)
@@ -1133,15 +1270,7 @@ namespace mm2hack::apps::scenes::phases
             // and sees these as despawned, not defeated, so its respawn rules
             // still apply). Leave the player and persistent level objects (e.g.
             // BreakableBlock) alone.
-            static constexpr std::array kEffectTypes{
-                world::entity::EntityTypeId::Enemy,
-                world::entity::EntityTypeId::Projectile,
-                world::entity::EntityTypeId::ChargeEffect,
-                world::entity::EntityTypeId::SlidingDustEffect,
-                world::entity::EntityTypeId::SplashEffect,
-                world::entity::EntityTypeId::SmallExplosionEffect,
-            };
-            _ctx->entity_mgr->KillAllOfTypes(kEffectTypes);
+            clearTransientEntities_();
 
             // Freeze SE (not BGM) so a continuous one -- the charge loop, notably --
             // doesn't keep advancing while gameplay (and the player's actual charge

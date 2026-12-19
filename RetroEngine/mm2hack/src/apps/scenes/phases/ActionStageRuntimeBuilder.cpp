@@ -30,6 +30,7 @@ namespace mm2hack::apps::scenes::phases
         auto ctx = std::make_unique<StageRuntimeContext>();
         ctx->input = &input;
         ctx->area_key = area_key;
+        ctx->layer_fade = def.layer_fade;
 
         buildCore_(*ctx, resource, def, config);
         buildEntities_(*ctx, def, config);
@@ -66,13 +67,13 @@ namespace mm2hack::apps::scenes::phases
         ctx.page_grid = std::make_unique<PageGridIndex>(kPageW, kPageH);
         ctx.graph = std::make_unique<world::stage::RoomGraphAdapter>(*ctx.scraper);
 
-        // start index policy:
-        // - If you want stable embedding relative to page 0, keep 0.
-        // - If you want per-area embedding (warp to disconnected component), use def.start_page_index.
-        ctx.page_grid->Build(*ctx.graph, /*start*/ 0);
+        if (def.page_nodes.empty())
+            ctx.page_grid->Build(*ctx.graph, 0);
+        else
+            ctx.page_grid->BuildLayout(def.page_nodes);
 
-        // 3) Renderer / rules / scroll
-        ctx.rules = std::make_unique<ScraperScrollRuleProvider>(ctx.page_source);
+        // 3) Renderer and physics must use the same page origins.
+        ctx.rules = std::make_unique<ScraperScrollRuleProvider>(ctx.page_source, ctx.page_grid.get());
         ctx.renderer = std::make_unique<MapRenderer2D>(
             resource,
             config.map_name,
@@ -93,11 +94,12 @@ namespace mm2hack::apps::scenes::phases
 
         ctx.terrain_probe = std::make_unique<systems::physics::TileQueryService>(
             *ctx.map_provider,
-            *ctx.graph,
+            *ctx.rules,
             *ctx.page_grid,
             config.tile_px
         );
 
+        ctx.terrain_probe->SetCurrentPage(ctx.scroll->PageIndex());
         ctx.ladder_service = std::make_unique<systems::physics::LadderService>(*ctx.terrain_probe);
     }
 

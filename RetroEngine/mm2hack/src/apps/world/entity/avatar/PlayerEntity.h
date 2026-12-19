@@ -108,6 +108,7 @@ namespace mm2hack::apps::world::entity::avatar
         [[nodiscard]] const ChargeStatus& ChargeState() const noexcept { return _charge_status; }
         // Bounding box (ICollider)
         RectF Bounds() const override;
+        [[nodiscard]] double SpriteHalfHeight() const noexcept { return _half.y; }
         // Is collidable? (ICollider)
         bool IsCollidable() const noexcept override;
         // Collision layer (ICollider)
@@ -129,6 +130,10 @@ namespace mm2hack::apps::world::entity::avatar
 
         // Animation tick
         void TickAnimation(double dt);
+        // Reposition without resetting HP, invincibility, or the attack/charge action.
+        void EnterLayer(Vec2 destination, ScrollDir direction);
+        void TickLayerDrop();
+        const PlayerProbes& TerrainOffsets() const noexcept { return _environment_controller.ProbeOffsets(); }
         // Start intro drop state
         void BeginIntroDrop();
         // Update intro drop animation

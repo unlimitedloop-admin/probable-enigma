@@ -8,7 +8,6 @@
 
 #include "apps/foundation/math/CoordinateTypes.h"
 #include "apps/world/entity/avatar/AvatarStatus.h"
-#include "apps/world/stage/RoomGraphAdapter.h"
 #include "ITerrainProbe.h"
 #include "PageGridIndex.h"
 #include "Probes.h"
@@ -132,7 +131,7 @@ namespace mm2hack::apps::systems::physics
                 if (!any) { bestDx = std::numeric_limits<double>::infinity(); any = true; }
 
                 // Determine the tile column this point belongs to
-                const int col = static_cast<int>(x) / _ts;
+                const int col = PageGridIndex::FloorDiv(x, _ts);
 
                 // Tile boundaries
                 const double tileLeft = static_cast<double>(col * _ts);
@@ -264,7 +263,7 @@ namespace mm2hack::apps::systems::physics
             }
 
             // Tile column at destination x
-            const int col = static_cast<int>(targetSideX) / _ts;
+            const int col = PageGridIndex::FloorDiv(targetSideX, _ts);
 
             // When moving right, we must stop at the tile's LEFT edge: col * ts
             const double wallLeftX = static_cast<double>(col * _ts);
@@ -327,7 +326,7 @@ namespace mm2hack::apps::systems::physics
                 continue;
             }
 
-            const int col = static_cast<int>(targetSideX) / _ts;
+            const int col = PageGridIndex::FloorDiv(targetSideX, _ts);
 
             // When moving left, stop at the tile's RIGHT edge: (col + 1) * ts
             const double wallRightX = static_cast<double>((col + 1) * _ts);
@@ -414,7 +413,7 @@ namespace mm2hack::apps::systems::physics
         double bestDist = dy;
         TileAttribute bestAttr = TileAttribute::None;
 
-        const int row = static_cast<int>(targetY) / _ts;
+        const int row = PageGridIndex::FloorDiv(targetY, _ts);
         const double topY = static_cast<double>(row * _ts);
 
         for (double x : xs)
@@ -427,9 +426,6 @@ namespace mm2hack::apps::systems::physics
             {
                 continue;
             }
-
-            const int row = static_cast<int>(std::floor(targetY / static_cast<double>(_ts)));
-            const double topY = static_cast<double>(row * _ts);
 
             double dist = topY - curBottomY;
             if (dist < 0.0) dist = 0.0;
@@ -583,7 +579,7 @@ namespace mm2hack::apps::systems::physics
             }
 
             // The ceiling tile row at targetTopY
-            const int row = static_cast<int>(targetTopY) / _ts;
+            const int row = PageGridIndex::FloorDiv(targetTopY, _ts);
 
             // We hit the tile from below, so we want the head to land on the tile's bottom edge:
             // bottomY = (row + 1) * tileSize
@@ -617,70 +613,45 @@ namespace mm2hack::apps::systems::physics
 
     TileAttribute TileQueryService::attrAt_(double worldX, double worldY) const
     {
-        using AdjacentPolicy = world::stage::AdjacentPolicy;
-
         const int pageW = SystemConfig::kTileCountX * _ts;
         const int pageH = SystemConfig::kTileCountY * _ts;
+        const auto origin = _grid.GetPageWorldOrigin(static_cast<int>(_currPage));
+        if (!origin) return TileAttribute::Solid;
 
-        const auto resolvedPage = _grid.ResolvePageIndexFromWorldPos({ worldX, worldY });
-
-        // No resolved page: out-of-bounds handling
-        if (!resolvedPage)
+        using namespace scrolling::atomic;
+        const int gx = PageGridIndex::FloorDiv(worldX, pageW);
+        const int gy = PageGridIndex::FloorDiv(worldY, pageH);
+        const int dx = gx - static_cast<int>(origin->x / pageW);
+        const int dy = gy - static_cast<int>(origin->y / pageH);
+        const int current = static_cast<int>(_currPage);
+        std::size_t page = _currPage;
+        if (dx || dy)
         {
-            const auto currOrigin = _grid.GetPageWorldOrigin(static_cast<int>(_currPage)); // {x,y}
-            if (!currOrigin)
+            const auto vertical = dy < 0 ? _rules.UpType(page) : _rules.DownType(page);
+            if (dy && vertical != ScrollKind::Free)
             {
-                // Currently page origin is also unknown, so conservatively stop.
-                return TileAttribute::Solid;
+                // Only a continuous ladder can span a fixed vertical seam.
+                // Never expose the upper page's walls to a jumping player.
+                if (!dx && IsFixedScroll(vertical) && (dy == -1 || dy == 1))
+                {
+                    const int next = dy < 0 ? _rules.UpRoom(page) : _rules.DownRoom(page);
+                    const int tx = static_cast<int>(worldX - origin->x) / _ts;
+                    constexpr int last = SystemConfig::kTileCountY - 1;
+                    if (_grid.IsOffset(current, next, 0, dy) &&
+                        Has(_map.SampleTileAttributeOnPage(page, tx, dy < 0 ? 0 : last), TileAttribute::Ladder) &&
+                        Has(_map.SampleTileAttributeOnPage(next, tx, dy < 0 ? last : 0), TileAttribute::Ladder))
+                        return TileAttribute::Ladder;
+                }
+                if (dy < 0) return TileAttribute::Empty;
+                return vertical == ScrollKind::None ? TileAttribute::InstantDeath : TileAttribute::Empty;
             }
-            const double left = currOrigin->x;
-            const double right = currOrigin->x + static_cast<double>(pageW);
-            const double top = currOrigin->y;
-            const double bottom = currOrigin->y + static_cast<double>(pageH);
-
-            const bool outLeft = (worldX < left);
-            const bool outRight = (worldX >= right);
-            const bool outTop = (worldY < top);
-            const bool outBottom = (worldY >= bottom);
-
-            // Out of bounds to the right
-            if (outRight)
-            {
-                const auto nx = _graph.AdjacentPageX(_currPage, +1, AdjacentPolicy::AnyConnection);
-                return nx ? TileAttribute::Empty : TileAttribute::Solid;
-            }
-
-            // Out of bounds to the left
-            if (outLeft)
-            {
-                const auto nx = _graph.AdjacentPageX(_currPage, -1, AdjacentPolicy::AnyConnection);
-                return nx ? TileAttribute::Empty : TileAttribute::Solid;
-            }
-
-            // Out of bounds to the bottom (Death zone hack)
-            if (outBottom)
-            {
-                const auto ny = _graph.AdjacentPageY(_currPage, +1, AdjacentPolicy::AnyConnection);
-                return ny ? TileAttribute::Empty : TileAttribute::InstantDeath; // HACK: Death zone when falling out of bounds!
-            }
-
-            // Out of bounds to the top (special space where going off-screen does not cause failure)
-            if (outTop)
-            {
-                const auto up = _graph.AdjacentPageY(_currPage, -1, AdjacentPolicy::AnyConnection);
-                return up ? TileAttribute::Solid : TileAttribute::Empty;
-                // If there is no page above, allow void (Empty)
-            }
-
-            // Conservatively stop if unable to determine at corners, etc.
-            return TileAttribute::Solid;
+            // Collision must respect the source's directed edges even if the
+            // renderer can see the corner via the other axis.
+            if (dx && _neighbors.ResolveNextIndexX(page, dx) < 0) return TileAttribute::Solid;
+            const int next = _neighbors.ResolveFreeOffset(page, dx, dy);
+            if (next < 0 || !_grid.IsOffset(current, next, dx, dy)) return TileAttribute::Solid;
+            page = static_cast<std::size_t>(next);
         }
-
-        // If resolvedPage is obtained, sample as usual.
-        const std::size_t page = static_cast<std::size_t>(*resolvedPage);
-
-        const int gx = PageGridIndex::FloorDiv(worldX, static_cast<double>(pageW));
-        const int gy = PageGridIndex::FloorDiv(worldY, static_cast<double>(pageH));
 
         const double x = worldX - static_cast<double>(gx * pageW);
         const double y = worldY - static_cast<double>(gy * pageH);

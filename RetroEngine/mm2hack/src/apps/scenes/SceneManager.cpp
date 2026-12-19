@@ -124,6 +124,7 @@ namespace mm2hack::apps::scenes
         case SceneID::BackdoorMenu:
             valid = BackdoorMenu::ValidateState(payload);
             break;
+        case SceneID::ScrollTest8Way:
         case SceneID::DemoStage2:
             valid = DemoStage2::ValidateState(payload);
             break;

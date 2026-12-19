@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "ScraperScrollRuleProvider.h"
+#include "apps/systems/physics/PageGridIndex.h"
 
 #include "apps/foundation/math/CoordinateTypes.h"
 #include "ScrollTypes.h"
@@ -16,24 +17,38 @@ namespace mm2hack::apps::systems::scrolling::atomic
         return v.has_value() ? v.value() : Kind::None;
     }
 
+    ScrollKind ScraperScrollRuleProvider::effectiveKind_(std::size_t page, int next, ScrollKind kind, int dx, int dy) const noexcept
+    {
+        if (!_layout || kind == Kind::None) return kind;
+        const auto fromZ = _layout->PageZ(static_cast<int>(page));
+        const auto toZ = _layout->PageZ(next);
+        if (!fromZ || !toZ) return Kind::None;
+        // A free edge must lead to the actual adjacent XYZ cell. Room
+        // references in BD-005 are IDs, not necessarily page indices.
+        if (kind == Kind::Free && !_layout->IsOffset(static_cast<int>(page), next, dx, dy))
+            return Kind::None;
+        // EventDriven is reserved for explicit transitions, never camera following.
+        return *fromZ == *toZ || kind == Kind::EventDriven ? kind : Kind::None;
+    }
+
     ScrollKind ScraperScrollRuleProvider::RightType(std::size_t p) const
     {
-        return ToKindOpt(_pageSrc ? _pageSrc->ScrollTypeRight(p) : std::optional<Kind>{});
+        return effectiveKind_(p, RightRoom(p), ToKindOpt(_pageSrc ? _pageSrc->ScrollTypeRight(p) : std::optional<Kind>{}), 1, 0);
     }
 
     ScrollKind ScraperScrollRuleProvider::LeftType(std::size_t p) const
     {
-        return ToKindOpt(_pageSrc ? _pageSrc->ScrollTypeLeft(p) : std::optional<Kind>{});
+        return effectiveKind_(p, LeftRoom(p), ToKindOpt(_pageSrc ? _pageSrc->ScrollTypeLeft(p) : std::optional<Kind>{}), -1, 0);
     }
 
     ScrollKind ScraperScrollRuleProvider::UpType(std::size_t p) const
     {
-        return ToKindOpt(_pageSrc ? _pageSrc->ScrollTypeUp(p) : std::optional<Kind>{});
+        return effectiveKind_(p, UpRoom(p), ToKindOpt(_pageSrc ? _pageSrc->ScrollTypeUp(p) : std::optional<Kind>{}), 0, -1);
     }
 
     ScrollKind ScraperScrollRuleProvider::DownType(std::size_t p) const
     {
-        return ToKindOpt(_pageSrc ? _pageSrc->ScrollTypeDown(p) : std::optional<Kind>{});
+        return effectiveKind_(p, DownRoom(p), ToKindOpt(_pageSrc ? _pageSrc->ScrollTypeDown(p) : std::optional<Kind>{}), 0, 1);
     }
 
     int16_t ScraperScrollRuleProvider::RightRoom(std::size_t p) const
@@ -73,6 +88,8 @@ namespace mm2hack::apps::systems::scrolling::atomic
 
     Vec2 ScraperScrollRuleProvider::PageOriginPx(std::size_t page_index, int page_w, int page_h) const
     {
+        if (_layout)
+            return _layout->GetPageWorldOrigin(static_cast<int>(page_index)).value_or(Vec2{});
         ensureGridCacheBuilt_();
 
         const auto it = _grid.find(page_index);

@@ -23,6 +23,8 @@ namespace mm2hack::apps::scenes
             return std::make_unique<BackdoorMenu>(mediator);
         case SceneID::DemoStage1:
             return std::make_unique<DemoStage1>(mediator);
+        case SceneID::ScrollTest8Way:
+            return std::make_unique<DemoStage2>(mediator, SceneID::ScrollTest8Way);
         case SceneID::DemoStage2:
             return std::make_unique<DemoStage2>(mediator);
 

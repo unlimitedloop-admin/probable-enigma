@@ -62,9 +62,18 @@ namespace mm2hack::apps::world::stage
         foundation::math::Vec2 local_pos{};     // Room-local pixels, same anchor as EnemyPlacement
     };
 
+    struct RoomNode final
+    {
+        int room_id{};
+        int x{};
+        int y{};
+        int z{};
+    };
+
     struct StageDefinitionData final
     {
         std::optional<PlayerStart> start;
         std::vector<EnemyPlacement> enemies;
+        std::vector<RoomNode> nodes;
     };
 }

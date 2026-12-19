@@ -1,6 +1,16 @@
 #include "pch.h"
 
 #include "SaveStateTests.h"
+#include "apps/scenes/phases/LayerTransition.h"
+#include "apps/resources/bg/MapPageCache.h"
+#include "apps/resources/bg/BGRoomBank.h"
+#include "apps/systems/physics/PageGridIndex.h"
+#include "apps/systems/scrolling/atomic/ScrollController.h"
+#include "apps/systems/scrolling/atomic/Camera.h"
+#include "apps/systems/scrolling/atomic/FreeScrollDriver.h"
+#include "apps/systems/physics/TileQueryService.h"
+#include "apps/systems/scrolling/atomic/ScraperScrollRuleProvider.h"
+#include "apps/world/stage/StageDefinitionLoader.h"
 #include "apps/systems/physics/CollisionSystem.h"
 #include "apps/world/entity/avatar/states/AttackActionState.h"
 #include "apps/world/entity/hazards/BreakableBlockEntity.h"
@@ -775,6 +785,398 @@ namespace mm2hack::test
             runner.Check(!invalid_frame.IsAlive(), L"reject missing animation frame");
             EnemyEntity missing_definition(source.CaptureState(), 1, nullptr, 2);
             runner.Check(!missing_definition.IsAlive(), L"reject missing enemy definition");
+        }
+
+        void TestFreeScrollRooms(TestRunner& runner)
+        {
+            using namespace apps::systems::physics;
+            using namespace apps::systems::scrolling::atomic;
+            using namespace apps::world::stage;
+            using namespace apps::resources::bg;
+            RoomNode pages[9]{};
+            std::vector<std::uint8_t> bytes(9 * 256, 0xff);
+            for (int i = 0; i < 9; ++i)
+            {
+                pages[i] = {10 + i, i % 3 - 1, i / 3 - 1, 0};
+                auto* h = bytes.data() + i * 256;
+                h[0] = 0xa5;
+                h[1] = static_cast<std::uint8_t>(10 + i);
+                h[12] = 0;
+                h[15] = 0x5a;
+                const int adjacent[]{ i % 3 ? i - 1 : -1, i % 3 < 2 ? i + 1 : -1,
+                    i >= 3 ? i - 3 : -1, i < 6 ? i + 3 : -1 };
+                for (int j = 0; j < 4; ++j)
+                {
+                    h[8 + j] = adjacent[j] >= 0 ? 1 : 0;
+                    if (h[8 + j]) h[2 + j] = static_cast<std::uint8_t>(10 + adjacent[j]);
+                }
+            }
+            PageGridIndex grid(256, 240);
+            grid.BuildLayout(pages);
+            auto makeRules = [&]() {
+                auto scraper = std::make_shared<AddressScraper>(std::vector<std::uint8_t>(bytes));
+                return ScraperScrollRuleProvider(std::make_shared<MapPageCache>(scraper), &grid);
+            };
+            struct Map final : ITileMapProvider
+            {
+                mutable int sampled{-1};
+                TileAttribute SampleTileAttributeOnPage(std::size_t page, int x, int) const override
+                {
+                    sampled = static_cast<int>(page);
+                    if (x == 2) return TileAttribute::Ladder;
+                    return page < 3 ? TileAttribute::Solid : TileAttribute::Empty;
+                }
+            } map;
+            auto rules = makeRules();
+            ScrollNeighborResolver neighbors(rules);
+            TileQueryService terrain(map, rules, grid, 16);
+            for (int i = 0; i < 9; ++i)
+            {
+                terrain.SetCurrentPage(i);
+                for (int j = 0; j < 9; ++j)
+                {
+                    const int dx = pages[j].x - pages[i].x;
+                    const int dy = pages[j].y - pages[i].y;
+                    if (std::abs(dx) > 1 || std::abs(dy) > 1) continue;
+                    map.sampled = -1;
+                    (void)terrain.AttributeAt(pages[j].x * 256 + 128, pages[j].y * 240 + 120);
+                    runner.Check(neighbors.ResolveFreeOffset(i, dx, dy) == j && map.sampled == j,
+                        L"Free neighbors and terrain agree across every 2x2 seam");
+                }
+            }
+
+            // A negative tile coordinate rounds down, including fractional positions.
+            struct EdgeMap final : ITileMapProvider
+            {
+                TileAttribute SampleTileAttributeOnPage(std::size_t page, int x, int y) const override
+                {
+                    return (page == 1 && y == 13) || (page == 3 && x == 15)
+                        ? TileAttribute::Solid : TileAttribute::Empty;
+                }
+            } edgesMap;
+            TileQueryService negative(edgesMap, rules, grid, 16);
+            Probes edgeProbe({8, 16});
+            negative.SetCurrentPage(1);
+            edgeProbe.topLine.middlePoint = {80, -15};
+            const auto ceiling = negative.SweepVertical(edgeProbe, {0, -1.5});
+            runner.Check(ceiling.hit && ceiling.maxDistanceY == -1, L"negative Y ceiling stops at -16");
+            negative.SetCurrentPage(3);
+            edgeProbe.frontLine.middlePoint = {-17, 80};
+            const auto wall = negative.SweepHorizontal(edgeProbe, 1.5, true);
+            runner.Check(wall.hit && wall.maxDistanceX == 1, L"negative X wall stops at -16");
+
+            FreeScrollDriver driver(rules, neighbors, {16, 16, 15});
+            for (int i = 0; i < 9; ++i)
+            {
+                std::size_t page = 4;
+                Camera camera{};
+                apps::foundation::math::Vec2 view{};
+                const apps::foundation::math::Vec2 delta{pages[i].x * 2.0, pages[i].y * 2.0};
+                for (int frame = 0; frame < 128; ++frame)
+                {
+                    const auto step = frame < 120 ? delta : apps::foundation::math::Vec2{delta.x, 0};
+                    driver.Update(step, {128, 120}, {view.x + 128 + step.x, view.y + 120 + step.y},
+                        page, view, camera);
+                }
+                runner.Check(page == static_cast<std::size_t>(i) && camera.x == 0 && camera.y == 0 &&
+                    view.x == pages[i].x * 256 && view.y == pages[i].y * 240,
+                    L"camera reaches exact page origin in all eight directions");
+            }
+
+            bytes[5 * 256 + 10] = 0;
+            auto alternate = makeRules();
+            runner.Check(ScrollNeighborResolver(alternate).ResolveFreeOffset(4, 1, -1) == 2,
+                L"draw upper right via up then right");
+            bytes[1 * 256 + 9] = 0;
+            auto closed = makeRules();
+            runner.Check(ScrollNeighborResolver(closed).ResolveFreeOffset(4, 1, -1) < 0,
+                L"no diagonal through two closed paths");
+            ScrollNeighborResolver edges(closed);
+            FreeScrollDriver corner(closed, edges, {16, 16, 15});
+            std::size_t start = 4;
+            Camera cam{};
+            apps::foundation::math::Vec2 origin{};
+            corner.Update({2, -2}, {128, 120}, {130, 118}, start, origin, cam);
+            runner.Check(origin.x == 2 && origin.y == 0, L"camera avoids missing corner");
+            bytes[4 * 256 + 10] = 2;
+            auto mixed = makeRules();
+            TileQueryService seam(map, mixed, grid, 16);
+            seam.SetCurrentPage(4);
+            runner.Check(seam.AttributeAt(255, -1) == TileAttribute::Empty &&
+                seam.AttributeAt(256, -1) == TileAttribute::Empty &&
+                seam.AttributeAt(40, -1) == TileAttribute::Ladder,
+                L"05 to 06 jump ignores upper Page walls but keeps ladder");
+            Probes probes({8, 16});
+            probes.frontLine.topPoint = {255, -4};
+            probes.frontLine.middlePoint = {255, 8};
+            probes.frontLine.bottomPoint2 = {255, 17};
+            runner.Check(seam.SweepHorizontal(probes, 2, true).maxDistanceX == 2,
+                L"airborne player crosses 05 to 06 without hitting an invisible wall");
+            seam.SetCurrentPage(5);
+            runner.Check(seam.AttributeAt(255, -1) == TileAttribute::Empty,
+                L"06 to 05 jump ignores upper corner");
+            bytes[4 * 256 + 3] = 12;
+            auto misplaced = makeRules();
+            runner.Check(ScrollNeighborResolver(misplaced).ResolveFreeOffset(4, 1, 0) < 0,
+                L"Free destination must match the adjacent grid cell");
+        }
+
+        void TestClosedRoomEdges(TestRunner& runner)
+        {
+            using namespace apps::systems::physics;
+            using namespace apps::systems::scrolling::atomic;
+            using namespace apps::world::stage;
+            // Lower left room 0 has a free right exit and a closed roof.
+            // Even if the coordinates resolve to a room above, it must be empty.
+            const RoomNode pages[]{ {0, 0, 0, 0}, {1, 1, 0, 0}, {2, 0, -1, 0},
+                {3, 1, -1, 0}, {4, -1, 0, 0}, {5, 0, 1, 0}, {6, -1, -1, 0} };
+            PageGridIndex grid(256, 240);
+            grid.BuildLayout(pages);
+            std::vector<std::uint8_t> bytes(std::size(pages) * 256, 0xff);
+            for (std::size_t i = 0; i < std::size(pages); ++i)
+            {
+                auto* h = bytes.data() + i * 256;
+                h[0] = 0xa5;
+                h[1] = static_cast<std::uint8_t>(i);
+                h[12] = 0;
+                h[15] = 0x5a;
+            }
+            bytes[2] = 4; bytes[8] = 0;
+            bytes[3] = 1; bytes[9] = 1;
+            bytes[4] = 2; bytes[10] = 0;
+            bytes[5] = 5; bytes[11] = 0;
+            bytes[256 + 3] = 0; bytes[256 + 9] = 0;
+            auto scraper = std::make_shared<apps::resources::bg::AddressScraper>(std::move(bytes));
+            ScraperScrollRuleProvider rules(std::make_shared<apps::resources::bg::MapPageCache>(scraper), &grid);
+            struct Map final : ITileMapProvider
+            {
+                TileAttribute SampleTileAttributeOnPage(std::size_t page, int, int) const override
+                {
+                    return page == 2 || page == 3 || page == 6 ? TileAttribute::Solid : TileAttribute::Water;
+                }
+            } map;
+            TileQueryService terrain(map, rules, grid, 16);
+            terrain.SetCurrentPage(0);
+            runner.Check(terrain.AttributeAt(80, -1) == TileAttribute::Empty &&
+                terrain.AttributeAt(260, -10) == TileAttribute::Empty &&
+                terrain.AttributeAt(-1, -10) == TileAttribute::Empty, L"closed roof ignores upper and diagonal tiles");
+            runner.Check(terrain.AttributeAt(-1, 40) == TileAttribute::Solid &&
+                terrain.AttributeAt(10, 240) == TileAttribute::InstantDeath &&
+                terrain.AttributeAt(256, 40) == TileAttribute::Water, L"closed sides and pit respect directed edges");
+            terrain.SetCurrentPage(1);
+            runner.Check(terrain.AttributeAt(512, 40) == TileAttribute::Solid, L"right boundary is solid");
+
+            apps::systems::view::ViewState view{};
+            view.viewWorldX = 64;
+            const auto above = PlayerScrollStep::Evaluate(view, {252, -8}, {260, -8}, 16);
+            runner.Check(!above.visible && !above.Allows(PageScroll::Dir::Right) &&
+                !above.Allows(PageScroll::Dir::Down) && !PlayerScrollStep::Inside(view, {260, -8}),
+                L"partial jump cannot trigger page or event exits");
+            runner.Check(above.FreeDelta({8, -2}).x == 8 && above.FreeDelta({8, -2}).y == 0 &&
+                PlayerScrollStep::Evaluate(view, {252, 1}, {260, -1}, 16).FreeDelta({8, -2}).x == 8 &&
+                PlayerScrollStep::Evaluate(view, {260, -1}, {262, 1}, 16).FreeDelta({2, 2}).x == 2,
+                L"free horizontal tracking continues through a partial jump");
+            view.viewWorldY = 480;
+            runner.Check(PlayerScrollStep::Evaluate(view, {252, 465}, {260, 464}, 16).FreeDelta({8, -1}).x == 0 &&
+                PlayerScrollStep::Evaluate(view, {260, 464}, {262, 465}, 16).FreeDelta({2, 1}).x == 2,
+                L"freeze only while the entire sprite is above the view");
+            view.viewWorldY = 0;
+            const auto bottom = PlayerScrollStep::Evaluate(view, {100, 233}, {102, 241}, 16);
+            runner.Check(bottom.Allows(PageScroll::Dir::Down) && !bottom.Allows(PageScroll::Dir::Right),
+                L"fast bottom crossing permits only downward exit");
+        }
+
+        void TestLayerTransitions(TestRunner& runner)
+        {
+            using namespace apps::systems::physics;
+            using namespace apps::systems::scrolling::atomic;
+            using namespace apps::world::stage;
+            using namespace apps::resources::bg;
+            using apps::scenes::phases::LayerTransition;
+            using apps::scenes::phases::LayerFadeTiming;
+            LayerFadeTiming timing;
+            runner.Check(timing.Load("assets/data/stages/DemoStage2.json"), L"load layer transition timing");
+            const LayerFadeTiming defaults{};
+            runner.Check(defaults.FadeInStart() == 40 && defaults.Duration() == 64, L"default 24 + 16 + 24 fade");
+
+            const RoomNode pages[]{ {0x13, 8, -1, 0}, {0x14, 7, -1, 1}, {0x1b, 0, -1, 1}, {0, 0, 0, 0} };
+            PageGridIndex grid(256, 240);
+            grid.BuildLayout(pages);
+            std::vector<std::uint8_t> bytes(4 * 256, 0xff);
+            for (int i = 0; i < 4; ++i)
+            {
+                auto* h = bytes.data() + i * 256;
+                h[0] = 0xa5;
+                h[1] = static_cast<std::uint8_t>(pages[i].room_id);
+                h[12] = static_cast<std::uint8_t>(pages[i].z);
+                h[15] = 0x5a;
+            }
+            bytes[2] = 0x14; bytes[8] = 5;
+            bytes[256 + 3] = 0x13; bytes[256 + 9] = 0;
+            bytes[512 + 5] = 0; bytes[512 + 11] = 5;
+            bytes[768 + 4] = 0x1b; bytes[768 + 10] = 0;
+            auto scraper = std::make_shared<AddressScraper>(std::move(bytes));
+            ScraperScrollRuleProvider rules(std::make_shared<MapPageCache>(scraper), &grid);
+            const auto left = LayerTransition::Detect(rules, grid, 0, {11, 87}, {-1, 0}, 256, 240);
+            const auto drop = LayerTransition::Detect(rules, grid, 2, {48, 232}, {0, 9}, 256, 240);
+            runner.Check(left && left->destination == 1 && left->Arrival(256).x == 240 &&
+                left->Arrival(256).y == 87, L"13 left to 14 preserves room Y");
+            runner.Check(drop && drop->destination == 3 && drop->Arrival(256).x == 128 &&
+                drop->Arrival(256).y == 0, L"1B pit to 00 top center");
+            runner.Check(!LayerTransition::Detect(rules, grid, 1, {248, 80}, {1, 0}, 256, 240) &&
+                !LayerTransition::Detect(rules, grid, 3, {128, 0}, {0, -1}, 256, 240) &&
+                !LayerTransition::Detect(rules, grid, 2, {48, 228}, {0, 9}, 256, 240) &&
+                !LayerTransition::Detect(rules, grid, 0, {11, 87}, {1, 0}, 256, 240),
+                L"reject reverse, early and inward movement");
+            if (!left || !drop) return;
+            struct EntryMap final : ITileMapProvider
+            {
+                bool blocked = false;
+                TileAttribute SampleTileAttributeOnPage(std::size_t page, int x, int y) const override
+                {
+                    if (blocked || (page == 1 && y >= 5) || (page == 3 && x == 8 && y == 0))
+                        return TileAttribute::Solid;
+                    return TileAttribute::Empty;
+                }
+            } entryMap;
+            struct EmptyArrivalMap final : ITileMapProvider
+            {
+                TileAttribute SampleTileAttributeOnPage(std::size_t, int, int) const override { return TileAttribute::Empty; }
+            };
+            const auto unchanged = left->FindArrival(EmptyArrivalMap{}, 256, 240, {});
+            runner.Check(unchanged && unchanged->x == 240 && unchanged->y == 87,
+                L"clear arrival keeps original height");
+            const auto raised = left->FindArrival(entryMap, 256, 240, {});
+            runner.Check(raised && raised->x == 240 && raised->y == 71, L"lift entry to raised floor");
+            const auto shifted = drop->FindArrival(entryMap, 256, 240, {});
+            runner.Check(shifted && shifted->x == 120 && shifted->y == 0, L"avoid obstructed drop entry");
+            entryMap.blocked = true;
+            runner.Check(!left->FindArrival(entryMap, 256, 240, {}) &&
+                !drop->FindArrival(entryMap, 256, 240, {}), L"reject fully blocked entry");
+
+            struct Map final : ITileMapProvider
+            {
+                TileAttribute SampleTileAttributeOnPage(std::size_t page, int, int ty) const override
+                {
+                    return page == 3 && ty >= 4 ? TileAttribute::Solid : TileAttribute::Empty;
+                }
+            } map;
+            TileQueryService terrain(map, rules, grid, 16);
+            EmptyInput input{};
+            PlayerEntity player(1, 4, 5, 2, 3);
+            auto state = player.CaptureState();
+            state.hp = 7;
+            state.attack.charging = true;
+            state.attack.charge_frames = 25;
+            state.charge = { apps::world::entity::avatar::ChargePhase::Level1, 25, 5 };
+            runner.Check(player.RestoreState(state), L"prepare charged layer crossing");
+            player.SetInput(&input);
+            player.SetTerrainProbe(&terrain);
+            terrain.SetCurrentPage(1);
+            player.vel = {-2, 3};
+            player.EnterLayer({2032, -153}, left->direction);
+            runner.Check(player.vel.x == 0 && player.vel.y == 0 &&
+                player.CaptureState().facing == AvatarDirection::Left, L"horizontal entry clears momentum");
+            terrain.SetCurrentPage(3);
+            player.EnterLayer(drop->Arrival(256), drop->direction);
+            player.TickLayerDrop();
+            runner.Check(player.pos.y > 0 && player.pos.x == 128, L"drop starts during fade-in");
+            for (int i = 1; i < defaults.fade_in_frames; ++i) player.TickLayerDrop();
+            const auto landed = player.CaptureState();
+            runner.Check(landed.on_ground && player.pos.y < 64 && landed.hp == 7 &&
+                landed.attack.charging && landed.attack.charge_frames == 25 && landed.IsValid(),
+                L"entry hits floor and retains HP and charge");
+        }
+
+        void TestRoomLayers(TestRunner& runner)
+        {
+            using namespace apps::systems::physics;
+            using namespace apps::systems::scrolling::atomic;
+            using namespace apps::world::stage;
+            using namespace apps::resources::bg;
+            StageDefinitionData data;
+            std::string error;
+            const bool parsed = StageDefinitionLoader::LoadFromJson(R"({"nodes":[
+                {"roomId":12,"x":0,"y":-1,"z":0},
+                {"roomId":34,"x":0,"y":-1,"z":1},
+                {"roomId":56,"x":1,"y":-1,"z":1}]})", data, error);
+            runner.Check(parsed && data.nodes.size() == 3, L"load overlapping XY on different layers");
+            if (!parsed || data.nodes.size() != 3) return;
+            PageGridIndex grid(256, 240);
+            grid.BuildLayout(data.nodes);
+            runner.Check(grid.ResolvePageIndexFromWorldPos({12, -1}, 0) == 0 &&
+                grid.ResolvePageIndexFromWorldPos({12, -1}, 1) == 1 &&
+                !grid.ResolvePageIndexFromWorldPos({256, -240}, 0) &&
+                grid.ResolvePageIndexFromWorldPos({256, -240}, 1) == 2 &&
+                !grid.ResolvePageIndexFromWorldPos({12, -1}, 99), L"resolve XY only within reference layer");
+
+            std::vector<std::uint8_t> bytes(3 * 256, 0xff);
+            for (std::size_t i = 0; i < data.nodes.size(); ++i)
+            {
+                auto* header = bytes.data() + 256 * i;
+                header[0] = 0xa5;
+                header[1] = static_cast<std::uint8_t>(data.nodes[i].room_id);
+                header[12] = static_cast<std::uint8_t>(data.nodes[i].z);
+                header[15] = 0x5a;
+            }
+            bytes[3] = 56; bytes[9] = 5; // EventDriven to another Z
+            bytes[2] = 56; bytes[8] = 1; // Invalid free scroll across Z
+            bytes[256 + 3] = 56; bytes[256 + 9] = 1;
+            bytes[512 + 2] = 12; bytes[512 + 8] = 0;
+            auto scraper = std::make_shared<AddressScraper>(std::move(bytes));
+            ScraperScrollRuleProvider rules(std::make_shared<MapPageCache>(scraper), &grid);
+            runner.Check(rules.RightType(0) == ScrollKind::EventDriven && rules.RightRoom(0) == 2 &&
+                rules.LeftType(2) == ScrollKind::None && rules.LeftType(0) == ScrollKind::None &&
+                rules.RightType(1) == ScrollKind::Free, L"only explicit events cross layers");
+            const auto origin = rules.PageOriginPx(2, 256, 240);
+            runner.Check(origin.x == 256 && origin.y == -240, L"camera uses authored coordinates");
+            struct Map final : ITileMapProvider
+            {
+                TileAttribute SampleTileAttributeOnPage(std::size_t page, int, int) const override
+                {
+                    return page == 0 ? TileAttribute::Empty : TileAttribute::Solid;
+                }
+            } map;
+            TileQueryService terrain(map, rules, grid, 16);
+            terrain.SetCurrentPage(0);
+            runner.Check(terrain.AttributeAt(16, -100) == TileAttribute::Empty, L"lower layer terrain");
+            terrain.SetCurrentPage(1);
+            runner.Check(terrain.AttributeAt(16, -100) == TileAttribute::Solid, L"upper layer terrain");
+            runner.Check(!StageDefinitionLoader::LoadFromJson(R"({"nodes":[
+                {"roomId":1,"x":0,"y":0,"z":0},{"roomId":2,"x":0,"y":0,"z":0}]})", data, error),
+                L"reject duplicate XYZ");
+
+            BGRoomBank scrollTest;
+            scrollTest.Load(L"assets/BGs/stages/demo3/8way scrolling test.bin");
+            runner.Check(StageDefinitionLoader::LoadFromFile(
+                L"assets/BGs/stages/demo3/8way scrolling test.def", data, error) &&
+                StageDefinitionLoader::BindRooms(scrollTest, data, error) &&
+                data.nodes.size() == 4 && data.start && data.start->room_id == 0,
+                L"bind 8way scrolling test rooms and start");
+
+            BGRoomBank bank;
+            bank.Load(L"assets/BGs/stages/demo2/SAMPLESTAGE2.bin");
+            const bool loaded = StageDefinitionLoader::LoadFromFile(
+                L"assets/BGs/stages/demo2/SAMPLESTAGE2.def", data, error);
+            runner.Check(loaded && !data.nodes.empty(), L"load Demo Stage 2 layout");
+            if (!loaded || data.nodes.empty()) return;
+            std::reverse(data.nodes.begin(), data.nodes.end());
+            const bool bound = StageDefinitionLoader::BindRooms(bank, data, error);
+            runner.Check(bound, L"match shuffled room IDs to binary pages");
+            if (!bound) return;
+            grid.BuildLayout(data.nodes);
+            for (std::size_t i = 0; i < bank.PageCount(); ++i)
+            {
+                const auto& header = bank.GetByIndex(i).hdr;
+                const int page = static_cast<int>(i);
+                const auto center = grid.ToWorldPosOnPage(page, {128, 120});
+                runner.Check(data.nodes[i].room_id == header.roomId && grid.PageZ(page) == header.z &&
+                    center && grid.ResolvePageIndexFromWorldPos(*center, page) == page,
+                    L"Demo Stage 2 page round-trip");
+            }
+            data.nodes.front().z ^= 1;
+            runner.Check(!StageDefinitionLoader::BindRooms(bank, data, error), L"reject mismatched Z");
+
         }
 
         void TestBusterPiercing(TestRunner& runner)
@@ -2467,6 +2869,10 @@ namespace mm2hack::test
             TestSeTransportState(runner);
             TestSaveFileEnvelope(runner);
             TestEnemyRestoreBoundaries(runner);
+            TestFreeScrollRooms(runner);
+            TestClosedRoomEdges(runner);
+            TestLayerTransitions(runner);
+            TestRoomLayers(runner);
             TestBusterPiercing(runner);
             TestFlyBoy(runner);
             TestEnemyShotSequence(runner);

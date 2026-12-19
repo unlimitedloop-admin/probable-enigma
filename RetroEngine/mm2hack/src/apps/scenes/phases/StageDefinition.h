@@ -13,6 +13,7 @@
 
 #include "apps/foundation/math/CoordinateTypes.h"
 #include "apps/world/stage/StagePlacement.h"
+#include "LayerTransition.h"
 
 namespace mm2hack::apps::scenes::phases
 {
@@ -21,8 +22,10 @@ namespace mm2hack::apps::scenes::phases
     {
         std::wstring map_binary_path{};
         int start_page_index{};
+        std::vector<world::stage::RoomNode> page_nodes{}; // Indexed by binary page order.
         foundation::math::Vec2 start_local_pos{};
         // Enemies placed by the stage's .def (see EnemySpawnDirector).
+        LayerFadeTiming layer_fade{};
         std::vector<world::stage::EnemyPlacement> enemy_placements{};
     };
 }

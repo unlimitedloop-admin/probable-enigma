@@ -74,6 +74,7 @@ namespace mm2hack::apps::scenes::phases
         {
             world::stage::EnemyPlacement placement{};
             bool usable{ false };
+            int page_index{ -1 };
             Vec2 anchor_world{};        // Feet-center, in world pixels
             world::entity::enemy::EnemyKind kind{};
             const world::entity::enemy::animation::EnemyDefinition* definition{ nullptr };

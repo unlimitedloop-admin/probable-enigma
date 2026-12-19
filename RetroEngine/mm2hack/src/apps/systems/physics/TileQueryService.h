@@ -17,7 +17,8 @@
 #include "apps/foundation/math/CoordinateTypes.h"
 #include "apps/systems/physics/ITileMapProvider.h"
 #include "apps/world/entity/avatar/AvatarStatus.h"
-#include "apps/world/stage/RoomGraphAdapter.h"
+#include "apps/systems/scrolling/atomic/IScrollRuleProvider.h"
+#include "apps/systems/scrolling/atomic/ScrollNeighborResolver.h"
 #include "config/SystemConfig.h"
 #include "Probes.h"
 #include "TileAttribute.h"
@@ -27,7 +28,7 @@ namespace mm2hack::apps::systems::physics
     using config::SystemConfig;
 
     using foundation::math::Vec2;
-    using world::stage::RoomGraphAdapter;
+    using scrolling::atomic::IScrollRuleProvider;
 
     class PageGridIndex;
 
@@ -39,8 +40,8 @@ namespace mm2hack::apps::systems::physics
     class TileQueryService final : public ITerrainProbe
     {
     public:
-        explicit TileQueryService(const ITileMapProvider& map, const RoomGraphAdapter& graph, const PageGridIndex& grid, int tilePx)
-            : _map(map), _graph(graph), _grid(grid), _ts(tilePx)
+        explicit TileQueryService(const ITileMapProvider& map, const IScrollRuleProvider& rules, const PageGridIndex& grid, int tilePx)
+            : _map(map), _rules(rules), _neighbors(rules), _grid(grid), _ts(tilePx)
         {
         }
 
@@ -93,7 +94,8 @@ namespace mm2hack::apps::systems::physics
         const std::wstring kClassName{ L"TileQueryService" };
 
         const ITileMapProvider& _map;   // Tile map provider
-        const RoomGraphAdapter& _graph; // Room graph adapter
+        const IScrollRuleProvider& _rules;
+        scrolling::atomic::ScrollNeighborResolver _neighbors;
         const PageGridIndex& _grid;     // Page grid index for spatial mapping
         int _ts{};                      // Tile size
 

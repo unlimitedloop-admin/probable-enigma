@@ -2,6 +2,7 @@
 
 #include "StageDefinitionLoader.h"
 
+#include <climits>
 #include <fstream>
 #include <iterator>
 #include <unordered_map>
@@ -10,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "config/SystemConfig.h"
+#include "apps/resources/bg/BGRoomBank.h"
 #include "utils/string_converter.h"
 
 using json = nlohmann::json;
@@ -91,7 +93,7 @@ namespace mm2hack::apps::world::stage
             return true;
         }
 
-        bool parse_room_defaults(const json& root, std::unordered_map<int, EnemyRespawnPolicy>& out, std::string& error)
+        bool parse_room_defaults(const json& root, std::vector<RoomNode>& layout, std::unordered_map<int, EnemyRespawnPolicy>& out, std::string& error)
         {
             const auto nodes = root.find("nodes");
             if (nodes == root.end()) return true;
@@ -103,6 +105,36 @@ namespace mm2hack::apps::world::stage
 
             for (const auto& node : *nodes)
             {
+                // Older definitions may supply only room-specific spawn defaults.
+                if (node.contains("x") || node.contains("y") || node.contains("z"))
+                {
+                    RoomNode room{};
+                    const auto coordinate = [&](const char* key, int& dest, int minValue, int maxValue) {
+                        const auto v = node.find(key);
+                        if (v == node.end() || !v->is_number_integer() || *v < minValue || *v > maxValue)
+                            return false;
+                        dest = v->get<int>();
+                        return true;
+                    };
+                    // World pixel positions must remain representable as signed ints.
+                    constexpr int limit = INT_MAX / config::SystemConfig::kScreenWidth - 1;
+                    if (!read_room_id(node, room.room_id) || !coordinate("x", room.x, -limit, limit) ||
+                        !coordinate("y", room.y, -limit, limit) || !coordinate("z", room.z, 0, 255))
+                    {
+                        error = "nodes: invalid roomId or x/y/z";
+                        return false;
+                    }
+                    for (const auto& other : layout)
+                    {
+                        if (other.room_id == room.room_id ||
+                            (other.x == room.x && other.y == room.y && other.z == room.z))
+                        {
+                            error = "nodes: duplicate roomId or x/y/z at room " + std::to_string(room.room_id);
+                            return false;
+                        }
+                    }
+                    layout.push_back(room);
+                }
                 const auto respawn = node.is_object() ? node.find("enemyRespawn") : node.end();
                 if (!node.is_object() || respawn == node.end()) continue;
 
@@ -216,7 +248,7 @@ namespace mm2hack::apps::world::stage
             }
 
             std::unordered_map<int, EnemyRespawnPolicy> room_defaults;
-            if (!parse_room_defaults(root, room_defaults, error)) return false;
+            if (!parse_room_defaults(root, out.nodes, room_defaults, error)) return false;
 
             const auto entities = root.find("entities");
             if (entities == root.end()) return true;
@@ -249,6 +281,30 @@ namespace mm2hack::apps::world::stage
             }
             return true;
         }
+    }
+
+    bool StageDefinitionLoader::BindRooms(
+        const resources::bg::BGRoomBank& bank, StageDefinitionData& data, std::string& error)
+    {
+        if (data.nodes.empty()) return true;
+        if (bank.PageCount() != data.nodes.size())
+        {
+            error = "room count differs between .def and .bin";
+            return false;
+        }
+        std::vector<RoomNode> pages(bank.PageCount());
+        for (const auto& node : data.nodes)
+        {
+            const auto index = bank.FindIndexByRoomId(static_cast<std::uint8_t>(node.room_id));
+            if (!index || bank.GetByIndex(*index).hdr.z != node.z)
+            {
+                error = "missing room or Z mismatch for room " + std::to_string(node.room_id);
+                return false;
+            }
+            pages[*index] = node;
+        }
+        data.nodes = std::move(pages);
+        return true;
     }
 
     bool StageDefinitionLoader::LoadFromFile(const std::wstring& filepath, StageDefinitionData& out, std::string& error)

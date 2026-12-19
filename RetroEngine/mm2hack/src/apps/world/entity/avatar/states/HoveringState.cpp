@@ -167,8 +167,10 @@ namespace mm2hack::apps::world::entity::avatar::states
         if (actualDy > 0.0)
         {
             // World Y of the probes before and after movement.
-            const double probePrevWorldY = cx.prelimProbes.behindGround.middlePoint.y;
-            const double probeCurrWorldY = cx.probes.behindGround.middlePoint.y + actualDy;
+            // Request on the center crossing, before an offscreen tick can
+            // discard the request. The old behind-ground sample trails by 7px.
+            const double probePrevWorldY = cx.pos.y;
+            const double probeCurrWorldY = cx.pos.y + actualDy;
 
             const auto origin = cx.pageOriginPx;
             const double prevLocalY = probePrevWorldY - origin.y;

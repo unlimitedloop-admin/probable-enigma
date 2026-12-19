@@ -25,6 +25,7 @@ namespace mm2hack::apps::scenes
         DemoStage2,
         Opening,
         BackdoorMenu = 90,      // Backdoor menu for debugging purposes only (A list of selectable scenes)
+        ScrollTest8Way = 91,
         // Add more scenes as needed
     };
 

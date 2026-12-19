@@ -152,31 +152,99 @@
       "y": -1,
       "z": 0,
       "enabled": true
+    },
+    {
+      "roomId": 20,
+      "x": 7,
+      "y": -1,
+      "z": 1,
+      "enabled": true
+    },
+    {
+      "roomId": 21,
+      "x": 6,
+      "y": -1,
+      "z": 1,
+      "enabled": true
+    },
+    {
+      "roomId": 22,
+      "x": 5,
+      "y": -1,
+      "z": 1,
+      "enabled": true
+    },
+    {
+      "roomId": 23,
+      "x": 4,
+      "y": -1,
+      "z": 1,
+      "enabled": true
+    },
+    {
+      "roomId": 24,
+      "x": 3,
+      "y": -1,
+      "z": 1,
+      "enabled": true
+    },
+    {
+      "roomId": 25,
+      "x": 2,
+      "y": -1,
+      "z": 1,
+      "enabled": true
+    },
+    {
+      "roomId": 26,
+      "x": 1,
+      "y": -1,
+      "z": 1,
+      "enabled": true
+    },
+    {
+      "roomId": 27,
+      "x": 0,
+      "y": -1,
+      "z": 1,
+      "enabled": true
     }
   ],
   "entities": [
     {
       "type": "enemy",
-      "id": "flyboy_1",
+      "id": "metall_3",
       "roomId": 1,
       "position": {
-        "x": 80,
-        "y": 2
+        "x": 87,
+        "y": 193
       },
       "properties": {
-        "kind": "flyboy"
+        "kind": "metall"
       }
     },
     {
       "type": "enemy",
-      "id": "flyboy_2",
+      "id": "metall_1",
       "roomId": 2,
       "position": {
-        "x": 48,
-        "y": 2
+        "x": 200,
+        "y": 48
       },
       "properties": {
-        "kind": "flyboy"
+        "kind": "metall"
+      }
+    },
+    {
+      "type": "enemy",
+      "id": "metall_2",
+      "roomId": 2,
+      "position": {
+        "x": 39,
+        "y": 193
+      },
+      "properties": {
+        "kind": "metall"
       }
     },
     {
@@ -222,6 +290,42 @@
         "palette": "custom",
         "facing": "player",
         "respawn": "always"
+      }
+    },
+    {
+      "type": "enemy",
+      "id": "flyboy_1",
+      "roomId": 21,
+      "position": {
+        "x": 224,
+        "y": 3
+      },
+      "properties": {
+        "kind": "flyboy"
+      }
+    },
+    {
+      "type": "enemy",
+      "id": "flyboy_2",
+      "roomId": 21,
+      "position": {
+        "x": 32,
+        "y": 3
+      },
+      "properties": {
+        "kind": "flyboy"
+      }
+    },
+    {
+      "type": "enemy",
+      "id": "flyboy_3",
+      "roomId": 22,
+      "position": {
+        "x": 96,
+        "y": 3
+      },
+      "properties": {
+        "kind": "flyboy"
       }
     }
   ]

@@ -26,6 +26,7 @@
 #include "apps/world/entity/EntityManager.h"
 #include "apps/world/stage/RoomGraphAdapter.h"
 #include "apps/world/stage/StagePlacement.h"
+#include "LayerTransition.h"
 #include "core/assembly/StateProvider.h"
 
 namespace mm2hack::apps::scenes::phases
@@ -55,6 +56,7 @@ namespace mm2hack::apps::scenes::phases
 
         const scenes::IStageAssetProvider* asset_provider{ nullptr };                   // Reference to stage asset provider
 
+        LayerFadeTiming layer_fade{};
         std::vector<world::stage::EnemyPlacement> enemy_placements{};                   // From the stage's .def; spawned by EnemySpawnDirector
     };
 }

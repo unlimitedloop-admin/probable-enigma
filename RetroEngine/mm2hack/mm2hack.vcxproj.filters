@@ -314,6 +314,7 @@
     <ClInclude Include="src\apps\world\stage\StagePlacement.h" />
     <ClInclude Include="src\apps\world\stage\StageDefinitionLoader.h" />
     <ClInclude Include="src\apps\scenes\phases\EnemySpawnDirector.h" />
+    <ClInclude Include="src\apps\scenes\phases\LayerTransition.h" />
     <ClInclude Include="src\apps\scenes\phases\combat_collision_presentation.h" />
     <ClInclude Include="src\apps\systems\scrolling\atomic\ScrollController.h" />
     <ClInclude Include="src\apps\systems\scrolling\atomic\ScrollTypes.h" />

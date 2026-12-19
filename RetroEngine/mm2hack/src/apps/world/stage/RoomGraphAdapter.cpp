@@ -21,7 +21,7 @@ namespace mm2hack::apps::world::stage
 
                     if (policy == AdjacentPolicy::FreeOnly)
                     {
-                        return _s.isPossibleGoRight(static_cast<std::size_t>(p));
+                        return _s.getRightScrollType(p) == static_cast<int16_t>(resources::bg::RoomScrollType::Free);
                     }
                     return true; // AnyConnection: neighbor exists => connected
                 }
@@ -32,7 +32,7 @@ namespace mm2hack::apps::world::stage
 
                     if (policy == AdjacentPolicy::FreeOnly)
                     {
-                        return _s.isPossibleGoLeft(static_cast<std::size_t>(p));
+                        return _s.getLeftScrollType(p) == static_cast<int16_t>(resources::bg::RoomScrollType::Free);
                     }
                     return true;
                 }
@@ -44,6 +44,7 @@ namespace mm2hack::apps::world::stage
         if (!nr) return std::nullopt;
 
         const int16_t next = PageIndexOf(*nr);
+        if (next >= 0 && policy == AdjacentPolicy::FreeOnly && _s.getZ(pageIndex) != _s.getZ(next)) return std::nullopt;
         return (next >= 0) ? std::optional<std::size_t>(static_cast<std::size_t>(next)) : std::nullopt;
     }
 
@@ -61,7 +62,7 @@ namespace mm2hack::apps::world::stage
                     if (!r) return false;
                     if (policy == AdjacentPolicy::FreeOnly)
                     {
-                        return _s.isPossibleGoUnder(static_cast<std::size_t>(p));
+                        return _s.getUnderScrollType(p) == static_cast<int16_t>(resources::bg::RoomScrollType::Free);
                     }
                     return true; // AnyConnection: neighbor exists => connected
                 }
@@ -71,7 +72,7 @@ namespace mm2hack::apps::world::stage
                     if (!r) return false;
                     if (policy == AdjacentPolicy::FreeOnly)
                     {
-                        return _s.isPossibleGoOver(static_cast<std::size_t>(p));
+                        return _s.getOverScrollType(p) == static_cast<int16_t>(resources::bg::RoomScrollType::Free);
                     }
                     return true;
                 }
@@ -80,6 +81,7 @@ namespace mm2hack::apps::world::stage
         const auto nr = (dir > 0) ? NeighborDown(pi) : NeighborUp(pi);
         if (!nr) return std::nullopt;
         const int16_t next = PageIndexOf(*nr);
+        if (next >= 0 && policy == AdjacentPolicy::FreeOnly && _s.getZ(pageIndex) != _s.getZ(next)) return std::nullopt;
         return (next >= 0) ? std::optional<std::size_t>(static_cast<std::size_t>(next)) : std::nullopt;
     }
 }

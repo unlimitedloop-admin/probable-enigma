@@ -508,7 +508,7 @@ namespace mm2hack::apps::scenes
                 std::int32_t sub_id{};
                 std::int32_t crumb_cursor{};
                 if (!reader.ReadI32(sub_id) || !reader.ReadI32(crumb_cursor) ||
-                    sub_id < 0 || sub_id > 1 || crumb_cursor < 0 || crumb_cursor > 1)
+                    sub_id < 0 || sub_id > 2 || crumb_cursor < 0 || crumb_cursor > 2)
                 {
                     return false;
                 }
@@ -832,6 +832,8 @@ namespace mm2hack::apps::scenes
 
         bool InsideMenuPhase::ValidateRoom_(int no) const noexcept
         {
+            if (!insideStack_.empty() && GetSceneIDForJumpParameter(insideStack_[0].subId) == SceneID::ScrollTest8Way)
+                return no >= 0 && no <= 3;
             // TODO: Check against actual valid room numbers.
             // For now, assume valid room numbers are 0-99.
             return (0 <= no && no <= 99);

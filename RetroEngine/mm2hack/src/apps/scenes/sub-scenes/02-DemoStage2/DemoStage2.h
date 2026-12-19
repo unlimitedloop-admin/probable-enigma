@@ -8,6 +8,8 @@
 //==============================================================================
 #pragma once
 
+#include "apps/scenes/phases/LayerTransition.h"
+
 #include "apps/scenes/IBaseScene.h"
 #include "apps/scenes/phases/IPhaseHost.h"
 
@@ -50,7 +52,7 @@ namespace mm2hack::apps::scenes
         using Parameters        = resources::parameters::Parameters;
 
     public:
-        explicit DemoStage2(SceneChangeMediator* mediator);
+        explicit DemoStage2(SceneChangeMediator* mediator, SceneID scene = SceneID::DemoStage2);
         ~DemoStage2() override;
 
         // === IBaseScene implementations ===
@@ -61,7 +63,7 @@ namespace mm2hack::apps::scenes
         // Render overlay elements
         void RenderOverlay() override;
         // Scene identification
-        SceneID GetSceneID() const override { return SceneID::DemoStage2; }
+        SceneID GetSceneID() const override { return _sceneId; }
         // Get the scene name (i.e. class name)
         std::wstring GetSceneName() const override { return kClassName; }
 
@@ -128,10 +130,11 @@ namespace mm2hack::apps::scenes
     private:
         const std::wstring kClassName{ L"DemoStage2" };
 
-        const std::wstring kMapName{ L"SAMPLESTAGE2" };
-        const std::wstring_view kStageMapBinary{ L"assets\\BGs\\stages\\demo2\\SAMPLESTAGE2.bin" };
-        // Stage logic data (BD-006): player start and enemy placements.
-        const std::wstring_view kStageObjectDefine{ L"assets\\BGs\\stages\\demo2\\SAMPLESTAGE2.def" };
+        const SceneID _sceneId;
+        const std::wstring kMapName;
+        const std::wstring kStageMapBinary;
+        const std::wstring kStageObjectDefine;
+        phases::LayerFadeTiming _layerFade{};
         world::stage::StageDefinitionData _stageData{};                 // Loaded once from kStageObjectDefine; reused by every restart
 
         struct RoomState

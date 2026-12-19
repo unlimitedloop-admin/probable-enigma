@@ -135,6 +135,7 @@ namespace mm2hack::apps::scenes::phases
                 slot.palette_index = 0;
             }
 
+            slot.page_index = page;
             slot.anchor_world = *anchor;
             slot.usable = true;
         }
@@ -159,12 +160,15 @@ namespace mm2hack::apps::scenes::phases
         const foundation::math::RectF view_rect{
             view.viewWorldX, view.viewWorldY, static_cast<double>(view.viewW), static_cast<double>(view.viewH) };
 
+        const auto viewZ = ctx.page_grid->PageZ(static_cast<int>(ctx.scroll->PageIndex()));
         for (auto& slot : _slots)
         {
             if (!slot.usable)
             {
                 continue;
             }
+
+            const bool onLayer = viewZ && ctx.page_grid->PageZ(slot.page_index) == viewZ;
 
             // 1) Follow up on the instance this placement last spawned.
             EnemyEntity* live = nullptr;
@@ -181,7 +185,7 @@ namespace mm2hack::apps::scenes::phases
                     }
                     slot.state.tracked_instance_id = 0;
                 }
-                else if (slot.placement.despawn_offscreen && !overlaps(enemy->Bounds(), view_rect))
+                else if (!onLayer || (slot.placement.despawn_offscreen && !overlaps(enemy->Bounds(), view_rect)))
                 {
                     enemy->Kill();
                     slot.state.tracked_instance_id = 0;
@@ -194,7 +198,7 @@ namespace mm2hack::apps::scenes::phases
 
             // 2) With no live instance, the point leaving the view re-arms it;
             //    the point being in view while armed spawns it.
-            const bool point_in_view = contains(view_rect, slot.anchor_world);
+            const bool point_in_view = onLayer && contains(view_rect, slot.anchor_world);
             if (live != nullptr)
             {
                 continue;

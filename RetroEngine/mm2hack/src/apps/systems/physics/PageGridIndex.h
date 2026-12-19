@@ -10,6 +10,8 @@
 
 #include <optional>
 #include <queue>
+#include <span>
+#include "apps/world/stage/StagePlacement.h"
 #include <type_traits>
 #include <unordered_map>
 
@@ -24,10 +26,11 @@ namespace mm2hack::apps::systems::physics
     {
         int gx{};
         int gy{};
+        int z{};
 
         friend bool operator==(const GridPos& a, const GridPos& b) noexcept
         {
-            return a.gx == b.gx && a.gy == b.gy;
+            return a.gx == b.gx && a.gy == b.gy && a.z == b.z;
         }
     };
 
@@ -39,6 +42,7 @@ namespace mm2hack::apps::systems::physics
             std::size_t h2 = std::hash<int>{}(p.gy);
 
             // Hash combine (unify all operations to std::size_t to avoid warnings)
+            h1 ^= std::hash<int>{}(p.z) + (h1 << 6) + (h1 >> 2);
             return h1 ^ (h2 + static_cast<std::size_t>(0x9e3779b97f4a7c15ULL) + (h1 << 6) + (h1 >> 2));
         }
     };
@@ -54,6 +58,37 @@ namespace mm2hack::apps::systems::physics
         {
         }
 
+        // Page order and coordinates validated at stage load. Include rooms
+        // disconnected from the start, even if no edge currently allows entry.
+        void BuildLayout(std::span<const world::stage::RoomNode> pages)
+        {
+            _pageToGrid.clear();
+            _gridToPage.clear();
+            for (const auto& node : pages)
+            {
+                const auto index = static_cast<int>(_pageToGrid.size());
+                const GridPos pos{ node.x, node.y, node.z };
+                _pageToGrid.emplace(index, pos);
+                _gridToPage.emplace(pos, index);
+            }
+        }
+
+        [[nodiscard]] bool IsOffset(int from, int to, int dx, int dy) const noexcept
+        {
+            const auto a = _pageToGrid.find(from);
+            const auto b = _pageToGrid.find(to);
+            return a != _pageToGrid.end() && b != _pageToGrid.end() &&
+                a->second.z == b->second.z &&
+                b->second.gx == a->second.gx + dx && b->second.gy == a->second.gy + dy;
+        }
+
+        [[nodiscard]] std::optional<int> PageZ(int page) const noexcept
+        {
+            const auto it = _pageToGrid.find(page);
+            if (it == _pageToGrid.end()) return std::nullopt;
+            return it->second.z;
+        }
+
         template <class GraphAdapter>
         void Build(GraphAdapter& src, int startPageIndex)
         {
@@ -61,8 +96,8 @@ namespace mm2hack::apps::systems::physics
             _gridToPage.clear();
 
             std::queue<int> q;
-            _pageToGrid.emplace(startPageIndex, GridPos{ 0, 0 });
-            _gridToPage.emplace(GridPos{ 0, 0 }, startPageIndex);
+            _pageToGrid.emplace(startPageIndex, GridPos{ 0, 0, src.PageZ(startPageIndex) });
+            _gridToPage.emplace(GridPos{ 0, 0, src.PageZ(startPageIndex) }, startPageIndex);
             q.push(startPageIndex);
 
             while (!q.empty())
@@ -91,12 +126,14 @@ namespace mm2hack::apps::systems::physics
         }
 
         // Resolve page index from world center position
-        std::optional<int> ResolvePageIndexFromWorldPos(const Vec2& worldCenter) const noexcept
+        std::optional<int> ResolvePageIndexFromWorldPos(const Vec2& worldCenter, int referencePage) const noexcept
         {
+            const auto z = PageZ(referencePage);
+            if (!z) return std::nullopt;
             const int gx = FloorDiv(worldCenter.x, _pageW);
             const int gy = FloorDiv(worldCenter.y, _pageH);
 
-            const auto it = _gridToPage.find(GridPos{ gx, gy });
+            const auto it = _gridToPage.find(GridPos{ gx, gy, *z });
             if (it == _gridToPage.end()) return std::nullopt;
             return it->second;
         }
@@ -143,7 +180,7 @@ namespace mm2hack::apps::systems::physics
             const auto next = src.AdjacentPageX(curPage, dir, AdjacentPolicy::AnyConnection); // optional<int>
             if (!next) return;
 
-            const GridPos ng{ curGrid.gx + dir, curGrid.gy };
+            const GridPos ng{ curGrid.gx + dir, curGrid.gy, src.PageZ(*next) };
             tryInsert_(static_cast<int>(*next), ng, q);
         }
 
@@ -153,7 +190,7 @@ namespace mm2hack::apps::systems::physics
             const auto next = src.AdjacentPageY(curPage, dir, AdjacentPolicy::AnyConnection); // optional<int>
             if (!next) return;
 
-            const GridPos ng{ curGrid.gx, curGrid.gy + dir };
+            const GridPos ng{ curGrid.gx, curGrid.gy + dir, src.PageZ(*next) };
             tryInsert_(static_cast<int>(*next), ng, q);
         }
 

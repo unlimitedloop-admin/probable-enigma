@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "apps/foundation/math/CoordinateTypes.h"
@@ -137,7 +138,12 @@ namespace mm2hack::apps::scenes::phases
 
     private:
         void updateIntro_();                                // Handles the intro state update
-        void updateActive_();                               // Handles the active state update
+        void updateActive_();
+        bool beginLayerTransition_(world::entity::avatar::PlayerEntity& player, Vec2 delta,
+        systems::scrolling::atomic::PlayerScrollStep step);
+        void updateLayerTransition_();
+        void clearTransientEntities_();
+        std::optional<LayerTransition> _layer_transition{};                               // Handles the active state update
         void updateMiss_();                                 // Handles the miss state update
         void updateHealthMeter_();                          // Feeds the player's HP to the meter and ticks it
         // Hands every enemy the position to track/attack and the shared attack

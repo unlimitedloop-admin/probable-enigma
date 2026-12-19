@@ -369,6 +369,7 @@ namespace mm2hack::apps::systems::scrolling::atomic
         const auto origin = _rules.PageOriginPx(_page_index, page_w, page_h);
         _view_world = origin;  // Start at top-left of the page.
         _cam = { 0.0, 0.0 };
+        updateViewState_();
     }
 
     void ScrollController::updateViewState_()
@@ -421,8 +422,6 @@ namespace mm2hack::apps::systems::scrolling::atomic
 
     void ScrollController::drawNeighbors_()
     {
-        using Dir = PageScroll::Dir;
-
         const int page_w = _params.tile_px * _tileX;
         const int page_h = _params.tile_px * _tileY;
 
@@ -435,94 +434,15 @@ namespace mm2hack::apps::systems::scrolling::atomic
         const bool needUp = (oy > 0);
         const bool needDown = (oy + page_h < _params.view_h);
 
-        // Create need mask
-        enum NeedMask : unsigned
+        for (int dy = needUp ? -1 : 0; dy <= (needDown ? 1 : 0); ++dy)
         {
-            kNeedNone = 0,
-            kNeedL = 1u << 0,
-            kNeedR = 1u << 1,
-            kNeedU = 1u << 2,
-            kNeedD = 1u << 3,
-        };
-
-        unsigned needMask = kNeedNone;
-        if (needLeft)  needMask |= kNeedL;
-        if (needRight) needMask |= kNeedR;
-        if (needUp)    needMask |= kNeedU;
-        if (needDown)  needMask |= kNeedD;
-
-        // Resolve one step (adjacent page): return std::nullopt if not possible
-        auto step = [&](std::size_t from, Dir d) -> std::optional<std::size_t>
+            for (int dx = needLeft ? -1 : 0; dx <= (needRight ? 1 : 0); ++dx)
             {
-                int idx = -1;
-
-                switch (d)
-                {
-                case Dir::Right: idx = _neighbor.ResolveNextIndexX(from, +1); break;
-                case Dir::Left:  idx = _neighbor.ResolveNextIndexX(from, -1); break;
-                case Dir::Down:  idx = _neighbor.ResolveNextIndexY(from, +1); break;
-                case Dir::Up:    idx = _neighbor.ResolveNextIndexY(from, -1); break;
-                default: break;
-                }
-
-                if (idx < 0)
-                {
-                    return std::nullopt;
-                }
-
-                return static_cast<std::size_t>(idx);
-            };
-
-        struct DrawReq
-        {
-            unsigned need_mask{};
-            int dx_pages{};
-            int dy_pages{};
-            Dir path1{ Dir::None };
-            Dir path2{ Dir::None }; // 2nd step for corner. Straight lines remain None.
-        };
-
-        // Draw requests (4 straight + 4 diagonal)
-        // dx_pages/dy_pages indicate how many pages to offset from the current page.
-        constexpr std::array<DrawReq, 8> kReqs =
-        {
-            DrawReq{ kNeedR,          +1,  0, Dir::Right, Dir::None },
-            DrawReq{ kNeedL,          -1,  0, Dir::Left,  Dir::None },
-            DrawReq{ kNeedD,           0, +1, Dir::Down,  Dir::None },
-            DrawReq{ kNeedU,           0, -1, Dir::Up,    Dir::None },
-
-            DrawReq{ kNeedR | kNeedD, +1, +1, Dir::Right, Dir::Down },
-            DrawReq{ kNeedR | kNeedU, +1, -1, Dir::Right, Dir::Up   },
-            DrawReq{ kNeedL | kNeedD, -1, +1, Dir::Left,  Dir::Down },
-            DrawReq{ kNeedL | kNeedU, -1, -1, Dir::Left,  Dir::Up   },
-        };
-
-        for (const auto& req : kReqs)
-        {
-            // If not needed, skip.
-            if ((needMask & req.need_mask) != req.need_mask)
-            {
-                continue;
+                if (!dx && !dy) continue;
+                const int next = _neighbor.ResolveFreeOffset(_page_index, dx, dy);
+                if (next >= 0)
+                    _renderer.DrawPage(static_cast<std::size_t>(next), ox + dx * page_w, oy + dy * page_h);
             }
-
-            // Resolve adjacent pages along the path (1 step for straight lines, 2 steps for diagonals).
-            std::optional<std::size_t> idx = step(_page_index, req.path1);
-            if (!idx.has_value())
-            {
-                continue;
-            }
-
-            if (req.path2 != Dir::None)
-            {
-                idx = step(*idx, req.path2);
-                if (!idx.has_value())
-                {
-                    continue;
-                }
-            }
-
-            // Render the resolved neighboring page at the correct offset.
-            _renderer.DrawPage(*idx, ox + req.dx_pages * page_w, oy + req.dy_pages * page_h);
         }
     }
 }

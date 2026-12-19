@@ -1,11 +1,12 @@
 #include "pch.h"
 
 #include "DemoStage2.h"
+#include <filesystem>
 
 #include <istream>
 #include <ostream>
 #include <span>
-#include <DxLib.h>
+#include <string_view>
 
 #include "apps/foundation/math/CoordinateTypes.h"
 #include "apps/foundation/NES/NESPalette.h"
@@ -128,8 +129,12 @@ namespace mm2hack::apps::scenes
         };
     }
 
-    DemoStage2::DemoStage2(SceneChangeMediator* mediator)
-        : _mediator(mediator)
+    DemoStage2::DemoStage2(SceneChangeMediator* mediator, SceneID scene)
+        : _sceneId(scene)
+        , kMapName(scene == SceneID::ScrollTest8Way ? L"8way scrolling test" : L"SAMPLESTAGE2")
+        , kStageMapBinary((scene == SceneID::ScrollTest8Way ? L"assets/BGs/stages/demo3/" : L"assets/BGs/stages/demo2/") + kMapName + L".bin")
+        , kStageObjectDefine(std::filesystem::path(kStageMapBinary).replace_extension(L".def").wstring())
+        , _mediator(mediator)
     {
         utils::debug_log(kClassName + L" constructor called.");
     }
@@ -413,9 +418,16 @@ namespace mm2hack::apps::scenes
 
         // Stage logic data (BD-006 .def): player start and enemy placements.
         std::string def_error;
-        if (!world::stage::StageDefinitionLoader::LoadFromFile(std::wstring(kStageObjectDefine), _stageData, def_error))
+        if (!world::stage::StageDefinitionLoader::LoadFromFile(std::wstring(kStageObjectDefine), _stageData, def_error) ||
+            !world::stage::StageDefinitionLoader::BindRooms(bgRoomBank, _stageData, def_error))
         {
             utils::debug_log(kClassName + L": failed to load stage definition: " + utils::utf8_to_wstring(def_error));
+            return false;
+        }
+
+        if (!_layerFade.Load("assets/data/stages/DemoStage2.json"))
+        {
+            utils::debug_log(kClassName + L": invalid layer_transition in assets/data/stages/DemoStage2.json");
             return false;
         }
 
@@ -665,6 +677,8 @@ namespace mm2hack::apps::scenes
         def.start_local_pos = _stageData.start
             ? foundation::math::Vec2{ _stageData.start->local_pos.x, _stageData.start->local_pos.y - ground_offset - 1.0 }
             : foundation::math::Vec2{ 128.0, 183.0 };
+        def.layer_fade = _layerFade;
+        def.page_nodes = _stageData.nodes;
         def.enemy_placements = _stageData.enemies;
 
         // Create build config.

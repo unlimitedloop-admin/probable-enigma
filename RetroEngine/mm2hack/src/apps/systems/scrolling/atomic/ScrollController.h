@@ -30,6 +30,48 @@ namespace mm2hack::apps::systems::scrolling::atomic
 {
     using foundation::math::kEps;
 
+    // One movement step. Only a downward crossing from inside the view can
+    // request a page change after the center has already crossed the edge.
+    struct PlayerScrollStep final
+    {
+        using Vec2 = foundation::math::Vec2;
+        bool visible{};
+        bool exitsBottom{};
+        bool followHorizontal{};
+
+        // A partly visible jump may still drive free horizontal tracking.
+        // Page changes, vertical tracking and event exits keep the center test.
+        [[nodiscard]] Vec2 FreeDelta(Vec2 movement) const noexcept
+        {
+            return visible ? movement : Vec2{ followHorizontal ? movement.x : 0.0, 0.0 };
+        }
+
+        static bool Inside(const view::ViewState& v, Vec2 p) noexcept
+        {
+            return p.x >= v.viewWorldX && p.x < v.viewWorldX + v.viewW &&
+                p.y >= v.viewWorldY && p.y < v.viewWorldY + v.viewH;
+        }
+
+        static PlayerScrollStep Evaluate(const view::ViewState& v, Vec2 from, Vec2 to, double spriteHalfHeight) noexcept
+        {
+            const bool startsInside = Inside(v, from);
+            const bool endsInside = Inside(v, to);
+            const bool inColumn = to.x >= v.viewWorldX && to.x < v.viewWorldX + v.viewW;
+            const bool atRoof = from.y < v.viewWorldY || to.y < v.viewWorldY;
+            return {
+                startsInside && endsInside,
+                startsInside && inColumn && to.y >= v.viewWorldY + v.viewH,
+                atRoof && inColumn && to.y + spriteHalfHeight > v.viewWorldY &&
+                    to.y < v.viewWorldY + v.viewH
+            };
+        }
+
+        bool Allows(PageScroll::Dir dir) const noexcept
+        {
+            return visible || (exitsBottom && dir == PageScroll::Dir::Down);
+        }
+    };
+
     struct ScrollControllerState final
     {
         ScrollMode mode{ ScrollMode::PlayerFollow };

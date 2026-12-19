@@ -43,7 +43,7 @@ namespace mm2hack::apps::scenes
             _graph = std::make_unique<RoomGraphAdapter>(*scraper);
             _pageGrid->Build(*_graph, /*start*/ 0);
 
-            _rules = std::make_unique<ScraperScrollRuleProvider>(pageSource);
+            _rules = std::make_unique<ScraperScrollRuleProvider>(pageSource, _pageGrid.get());
             _renderer = std::make_unique<MapRenderer2D>(resource, owner.GetMapName(), pageSource, kTilePx);
 
             ScrollController::Params p;
@@ -54,7 +54,7 @@ namespace mm2hack::apps::scenes
 
             auto& bgMgr = resource.GetBGTileManager();
             _mapProvider = std::make_unique<BGTileMapProvider>(bgMgr, pageSource);
-            _terrainProbe = std::make_unique<TileQueryService>(*_mapProvider, *_graph, *_pageGrid, kTilePx);
+            _terrainProbe = std::make_unique<TileQueryService>(*_mapProvider, *_rules, *_pageGrid, kTilePx);
             _ladderService = std::make_unique<LadderService>(*_terrainProbe);
 
             // TODO: Need to provide a vector member for entity. (or EntityManager?)
@@ -79,6 +79,8 @@ namespace mm2hack::apps::scenes
         void MainPhase::Update()
         {
             using namespace foundation::math;
+            using systems::scrolling::atomic::PlayerScrollStep;
+            PlayerScrollStep step{};
             Vec2 delta{ 0, 0 };
 
             const bool lock = _scroll->IsScrollLocked();
@@ -88,7 +90,10 @@ namespace mm2hack::apps::scenes
             {
                 const Vec2 prev_pos = _player->pos;
 
-                if (const auto p = _pageGrid->ResolvePageIndexFromWorldPos(_player->pos); p)
+                const auto p = PlayerScrollStep::Inside(_scroll->GetView(), prev_pos)
+                    ? _pageGrid->ResolvePageIndexFromWorldPos(prev_pos, static_cast<int>(_scroll->PageIndex()))
+                    : std::nullopt;
+                if (p)
                 {
                     _terrainProbe->SetCurrentPage(*p);
 
@@ -107,6 +112,7 @@ namespace mm2hack::apps::scenes
                     _player->Update(&_scroll->GetView(), dt);
 
                     delta = _player->pos - prev_pos;
+                    step = PlayerScrollStep::Evaluate(_scroll->GetView(), prev_pos, _player->pos, _player->SpriteHalfHeight());
                 }
                 else
                 {
@@ -122,14 +128,14 @@ namespace mm2hack::apps::scenes
             /* BG Updates */
             if (_player)
             {
-                if (const auto req = _player->ConsumeScrollRequest(); req)
+                if (const auto req = _player->ConsumeScrollRequest(); req && step.Allows(req->dir))
                 {
                     _scroll->RequestFixedScroll(*req);
                 }
             }
 
             _scroll->SetTargetPos(_player ? _player->pos : Vec2::Zero());
-            const auto fx = _scroll->Update(delta);
+            const auto fx = _scroll->Update(step.FreeDelta(delta));
 
             // Apply carry movement while scrolling
             if (_player && fx.fixedActive)

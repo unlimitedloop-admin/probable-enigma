@@ -38,6 +38,7 @@ namespace mm2hack::apps::resources
             : _fades(_spriteManager, _bgTileManager, _fontTileManager, /*fallbackSpriteMax*/3, /*fallbackBGMax*/3, /*fallbackFontMax*/3) {}
         ~ResourceManager() = default;
 
+        void CancelFades() { _fades.Cancel(); }
         void UpdateEffects() { _fades.Update(); }
 
         void FadeOutBG(int frames, std::optional<int> to = std::nullopt) { _fades.FadeOutBG(frames, to); }

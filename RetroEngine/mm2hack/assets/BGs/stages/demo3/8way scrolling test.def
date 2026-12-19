@@ -1,0 +1,43 @@
+{
+  "version": "1.0",
+  "stage": {
+    "id": 0,
+    "name": "8way scrolling test",
+    "start": {
+      "roomId": 0,
+      "x": 128,
+      "y": 177
+    }
+  },
+  "nodes": [
+    {
+      "roomId": 0,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "enabled": true
+    },
+    {
+      "roomId": 1,
+      "x": 1,
+      "y": 0,
+      "z": 0,
+      "enabled": true
+    },
+    {
+      "roomId": 2,
+      "x": 1,
+      "y": -1,
+      "z": 0,
+      "enabled": true
+    },
+    {
+      "roomId": 3,
+      "x": 0,
+      "y": -1,
+      "z": 0,
+      "enabled": true
+    }
+  ],
+  "entities": []
+}

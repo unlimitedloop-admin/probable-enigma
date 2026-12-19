@@ -58,6 +58,8 @@ namespace mm2hack::apps::resources
 
         void Update() { _fadeSprite.Update(); _fadeBG.Update(); _fadeFont.Update(); }
 
+        void Cancel() { _fadeSprite.Cancel(); _fadeBG.Cancel(); _fadeFont.Cancel(); }
+
         // Shortcuts
         void FadeOutBG(int frames, std::optional<int> to = std::nullopt) { _fadeBG.FadeOut(frames, to); }
         void FadeInBG(int frames) { _fadeBG.FadeIn(frames); }

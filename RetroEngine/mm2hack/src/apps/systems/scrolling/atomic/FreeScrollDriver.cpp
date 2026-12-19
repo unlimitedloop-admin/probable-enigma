@@ -140,7 +140,7 @@ namespace mm2hack::apps::systems::scrolling::atomic
         {
             bool moved = false;
 
-            while (camX < -static_cast<double>(page_w))
+            while (camX <= -static_cast<double>(page_w))
             {
                 const int next = _resolver.ResolveNextIndexX(page_index, -1);
                 if (next < 0)
@@ -170,7 +170,7 @@ namespace mm2hack::apps::systems::scrolling::atomic
                 moved = true;
             }
 
-            while (camY < -static_cast<double>(page_h))
+            while (camY <= -static_cast<double>(page_h))
             {
                 const int next = _resolver.ResolveNextIndexY(page_index, -1);
                 if (next < 0)
@@ -217,6 +217,15 @@ namespace mm2hack::apps::systems::scrolling::atomic
 
         if (!has_down && camY > 0.0) camY = 0.0;
         if (!has_up && camY < 0.0) camY = 0.0;
+
+        // An L-shaped area cannot fill all four quadrants of the viewport.
+        // Keep following the axis already in motion until the view aligns.
+        if (camX != 0.0 && camY != 0.0 &&
+            _resolver.ResolveFreeOffset(page_index, camX > 0 ? 1 : -1, camY > 0 ? 1 : -1) < 0)
+        {
+            if (cam.y != 0.0 && cam.x == 0.0) camX = 0.0;
+            else camY = 0.0;
+        }
 
         cam.x = camX;
         cam.y = camY;
